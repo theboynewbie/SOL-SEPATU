@@ -151,7 +151,13 @@ export function PosAppShell() {
       if (savedOrders) setOrders(JSON.parse(savedOrders) as Order[]);
       if (savedServices) setServices(JSON.parse(savedServices) as ServiceItem[]);
       if (savedExpenses) setExpenses(JSON.parse(savedExpenses) as ExpenseItem[]);
-      if (savedSettings) setSettings(JSON.parse(savedSettings) as ShopSettings);
+      if (savedSettings) {
+        const parsed = JSON.parse(savedSettings) as ShopSettings;
+        if (parsed.shopName === "SolBersih") {
+          parsed.shopName = "SOSA";
+        }
+        setSettings(parsed);
+      }
       if (dismissed === "true") setBannerVisible(false);
 
       const darkActive = savedTheme !== "light";

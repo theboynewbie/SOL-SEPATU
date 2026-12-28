@@ -15,7 +15,7 @@ function daysFromNowIso(days: number, hour = 17): string {
 }
 
 export const INITIAL_SETTINGS: ShopSettings = {
-  shopName: "SolBersih",
+  shopName: "SOSA",
   tagline: "Kasir & Operasional Cuci Sepatu",
   address: "[Alamat Toko Kamu]",
   whatsapp: "081200000000",

@@ -1,4 +1,4 @@
-# SolBersih | Aplikasi Kasir Cuci Sepatu
+# SOSA | Aplikasi Kasir Cuci Sepatu
 
 Aplikasi kasir (POS) dan operasional bisnis cuci sepatu berbasis **Next.js App Router**, **TypeScript**, dan **Tailwind CSS v4**. Dirancang responsif untuk desktop dan mobile, dengan mode gelap/terang dan REST API (`/api/...`) yang siap dikembangkan untuk aplikasi Android (APK).
 

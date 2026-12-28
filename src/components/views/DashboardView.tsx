@@ -253,7 +253,7 @@ export function DashboardView({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-[var(--text-strong)] sm:text-2xl">
-            Ringkasan Operasional
+            SOSA Spatoo Clean
           </h1>
           <p className="mt-0.5 text-sm text-[var(--text-muted)]">
             Pantau kas masuk, jumlah sepatu aktif, dan deadline pengerjaan.
