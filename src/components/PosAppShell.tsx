@@ -721,10 +721,7 @@ export function PosAppShell() {
           )}
         </main>
 
-        <footer className="hidden items-center justify-between border-t border-[var(--line-subtle)] px-8 py-4 text-xs text-[var(--text-muted)] lg:flex">
-          <span>
-            {settings.shopName} | Preview Aplikasi Kasir Cuci Sepatu (Siap Deploy Vercel)
-          </span>
+        <footer className="hidden items-center justify-end border-t border-[var(--line-subtle)] px-8 py-4 text-xs text-[var(--text-muted)] lg:flex">
           <a
             href="/api/health"
             target="_blank"
