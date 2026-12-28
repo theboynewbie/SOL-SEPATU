@@ -89,28 +89,6 @@ const NAV_GROUPS: { title: string; items: NavItemConfig[] }[] = [
   },
 ];
 
-function BrandMark() {
-  return (
-    <svg
-      width="28"
-      height="24"
-      viewBox="0 0 28 24"
-      fill="none"
-      aria-hidden="true"
-      className="shrink-0"
-    >
-      <path
-        d="M6.5 2H17.5L11 13H0L6.5 2Z"
-        className="fill-blue-600 dark:fill-blue-400"
-      />
-      <path
-        d="M17 11H28L21.5 22H10.5L17 11Z"
-        className="fill-purple-600 dark:fill-purple-400"
-      />
-    </svg>
-  );
-}
-
 export function PosAppShell() {
   const [hydrated, setHydrated] = useState(false);
   const [storageError, setStorageError] = useState("");
@@ -304,15 +282,21 @@ export function PosAppShell() {
 
   const sidebarContent = (
     <div className="flex h-full flex-col bg-[var(--surface)]">
-      <div className="flex h-[72px] items-center justify-between border-b border-[var(--line-subtle)] px-6">
+      <div className="flex h-[72px] items-center justify-between border-b border-[var(--line-subtle)] px-5">
         <button
           type="button"
           onClick={() => handleNavigate("dashboard")}
-          className="flex items-center gap-2.5 text-left"
+          aria-label="Ke Dashboard SOSA"
+          className="flex items-center rounded-lg focus-visible:outline-offset-4"
         >
-          <BrandMark />
-          <span className="text-xl font-bold tracking-tight text-[var(--text-strong)]">
-            {settings.shopName}
+          <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-black ring-1 ring-[var(--line-subtle)]">
+            <img
+              src="/sosa-logo.webp"
+              alt="Logo SOSA Spa too clean"
+              width={48}
+              height={48}
+              className="h-full w-full object-contain"
+            />
           </span>
         </button>
         <button

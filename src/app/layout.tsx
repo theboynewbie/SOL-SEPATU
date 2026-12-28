@@ -13,6 +13,10 @@ export const metadata: Metadata = {
   title: "SOSA Cashier",
   description:
     "Preview interaktif aplikasi kasir dan operasional bisnis cuci sepatu yang responsif untuk desktop dan mobile.",
+  icons: {
+    icon: "/sosa-logo.webp",
+    apple: "/sosa-logo.webp",
+  },
 };
 
 const themeInitScript = `
