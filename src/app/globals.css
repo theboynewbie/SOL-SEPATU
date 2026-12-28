@@ -137,6 +137,10 @@ select.surface-input {
 }
 
 @media print {
+  @page {
+    margin: 0;
+  }
+
   body * {
     visibility: hidden;
   }
@@ -151,10 +155,25 @@ select.surface-input {
     left: 0;
     top: 0;
     width: 80mm;
+    max-width: none !important;
     background: #ffffff !important;
     color: #000000 !important;
-    padding: 8mm;
+    padding: 4mm;
+    margin: 0;
     box-shadow: none !important;
     border: none !important;
+    border-radius: 0 !important;
+  }
+
+  #thermal-receipt-print[data-paper-width="58mm"] {
+    width: 58mm;
+    padding: 3mm;
+    font-size: 10px !important;
+  }
+
+  #thermal-receipt-print[data-paper-width="80mm"] {
+    width: 80mm;
+    padding: 5mm;
+    font-size: 11px !important;
   }
 }

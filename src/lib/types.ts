@@ -79,6 +79,8 @@ export interface CustomerRecord {
   lastOrderAt: string;
 }
 
+export type PrinterPaperWidth = "58mm" | "80mm";
+
 export interface ShopSettings {
   shopName: string;
   tagline: string;
@@ -89,6 +91,8 @@ export interface ShopSettings {
   waTemplateReceipt: string;
   cashierName: string;
   cashierRole: string;
+  printerWidth?: PrinterPaperWidth;
+  printerAutoCut?: boolean;
 }
 
 export type NavSection =

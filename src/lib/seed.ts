@@ -27,6 +27,8 @@ export const INITIAL_SETTINGS: ShopSettings = {
     "Halo {nama}, sepatu kamu ({sepatu}) dengan nota {nota} sudah selesai dan siap diambil di {toko}. Sisa tagihan: {sisa}. Terima kasih.",
   cashierName: "Admin Toko",
   cashierRole: "Owner (Contoh)",
+  printerWidth: "58mm",
+  printerAutoCut: true,
 };
 
 export const INITIAL_SERVICES: ServiceItem[] = [
