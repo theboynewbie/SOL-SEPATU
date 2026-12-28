@@ -14,8 +14,8 @@ export const metadata: Metadata = {
   description:
     "Preview interaktif aplikasi kasir dan operasional bisnis cuci sepatu yang responsif untuk desktop dan mobile.",
   icons: {
-    icon: "/sosa-logo.webp",
-    apple: "/sosa-logo.webp",
+    icon: "/sosa-logo.png",
+    apple: "/sosa-logo.png",
   },
 };
 

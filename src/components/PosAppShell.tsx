@@ -282,22 +282,20 @@ export function PosAppShell() {
 
   const sidebarContent = (
     <div className="flex h-full flex-col bg-[var(--surface)]">
-      <div className="flex h-[72px] items-center justify-between border-b border-[var(--line-subtle)] px-5">
+      <div className="flex h-[96px] items-center justify-between border-b border-[var(--line-subtle)] px-5">
         <button
           type="button"
           onClick={() => handleNavigate("dashboard")}
           aria-label="Ke Dashboard SOSA"
-          className="flex items-center rounded-lg focus-visible:outline-offset-4"
+          className="flex flex-1 items-center justify-center rounded-lg py-1 focus-visible:outline-offset-4 lg:justify-start"
         >
-          <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-black ring-1 ring-[var(--line-subtle)]">
-            <img
-              src="/sosa-logo.webp"
-              alt="Logo SOSA Spa too clean"
-              width={48}
-              height={48}
-              className="h-full w-full object-contain"
-            />
-          </span>
+          <img
+            src="/sosa-logo.png"
+            alt="Logo SOSA Spa too clean"
+            width={72}
+            height={77}
+            className="h-[74px] w-auto object-contain dark:brightness-150 dark:saturate-125"
+          />
         </button>
         <button
           type="button"
