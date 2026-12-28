@@ -10,7 +10,7 @@ const figtree = Figtree({
 });
 
 export const metadata: Metadata = {
-  title: "SOSA | Aplikasi Kasir Cuci Sepatu",
+  title: "SOSA Cashier",
   description:
     "Preview interaktif aplikasi kasir dan operasional bisnis cuci sepatu yang responsif untuk desktop dan mobile.",
 };
