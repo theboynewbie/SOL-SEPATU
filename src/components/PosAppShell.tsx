@@ -628,6 +628,7 @@ export function PosAppShell() {
               onOpenOrder={(order) => setSelectedOrderId(order.id)}
               onAdvanceStatus={handleAdvanceStatus}
               onOpenReceipt={(order) => setReceiptOrderId(order.id)}
+              onDeleteOrder={handleDeleteOrder}
               onNewOrder={() => handleNavigate("pos")}
             />
           ) : activeNav === "pickup" ? (

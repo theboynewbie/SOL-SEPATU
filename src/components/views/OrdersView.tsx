@@ -1,12 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   CheckCircle,
   Columns,
   ListBullets,
   Printer,
+  Trash,
   WarningCircle,
+  X,
 } from "@phosphor-icons/react";
 import {
   formatIDR,
@@ -23,6 +25,7 @@ interface OrdersViewProps {
   onOpenOrder: (order: Order) => void;
   onAdvanceStatus: (order: Order) => void;
   onOpenReceipt: (order: Order) => void;
+  onDeleteOrder: (orderId: string) => void;
   onNewOrder: () => void;
 }
 
@@ -49,10 +52,21 @@ export function OrdersView({
   onOpenOrder,
   onAdvanceStatus,
   onOpenReceipt,
+  onDeleteOrder,
   onNewOrder,
 }: OrdersViewProps) {
   const [filter, setFilter] = useState<OrderStatus | "semua" | "terlambat">("semua");
   const [mode, setMode] = useState<"kanban" | "list">("kanban");
+  const [deleteTarget, setDeleteTarget] = useState<Order | null>(null);
+
+  useEffect(() => {
+    if (!deleteTarget) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setDeleteTarget(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [deleteTarget]);
 
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -258,6 +272,14 @@ export function OrdersView({
                               >
                                 <Printer size={16} aria-hidden="true" />
                               </button>
+                              <button
+                                type="button"
+                                onClick={() => setDeleteTarget(order)}
+                                aria-label={`Hapus order ${order.invoiceNo}`}
+                                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[var(--line-subtle)] text-red-700 hover:bg-red-100 dark:text-red-400 dark:hover:bg-red-950/60"
+                              >
+                                <Trash size={16} aria-hidden="true" />
+                              </button>
                             </div>
                           </article>
                         );
@@ -349,6 +371,14 @@ export function OrdersView({
                           >
                             <Printer size={16} aria-hidden="true" />
                           </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(order)}
+                            aria-label={`Hapus order ${order.invoiceNo}`}
+                            className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--line-subtle)] text-red-700 hover:bg-red-100 dark:text-red-400 dark:hover:bg-red-950/60"
+                          >
+                            <Trash size={16} aria-hidden="true" />
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -358,6 +388,75 @@ export function OrdersView({
             </table>
           </div>
         </section>
+      )}
+
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-order-title"
+          onClick={() => setDeleteTarget(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-lg bg-[var(--surface)] text-[var(--text-primary)] shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[var(--line-subtle)] px-5 py-4">
+              <h2
+                id="delete-order-title"
+                className="text-base font-bold text-[var(--text-strong)]"
+              >
+                Hapus Order?
+              </h2>
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                aria-label="Tutup konfirmasi hapus"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-strong)]"
+              >
+                <X size={20} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="space-y-2 p-5 text-sm">
+              <p>
+                Order{" "}
+                <strong className="text-[var(--text-strong)]">
+                  {deleteTarget.invoiceNo}
+                </strong>{" "}
+                milik{" "}
+                <strong className="text-[var(--text-strong)]">
+                  {deleteTarget.customerName}
+                </strong>{" "}
+                akan dihapus permanen.
+              </p>
+              <p className="text-xs text-[var(--text-muted)]">
+                Total: {formatIDR(deleteTarget.totalAmount)} ({deleteTarget.items.length}{" "}
+                pasang sepatu).
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2 border-t border-[var(--line-subtle)] px-5 py-4">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="min-h-[44px] rounded-lg px-4 text-sm font-semibold text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-strong)]"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onDeleteOrder(deleteTarget.id);
+                  setDeleteTarget(null);
+                }}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-red-600 px-4 text-sm font-semibold text-white hover:bg-red-700"
+              >
+                <Trash size={16} aria-hidden="true" />
+                Ya, Hapus
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
