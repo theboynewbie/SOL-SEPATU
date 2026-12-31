@@ -113,14 +113,14 @@ export default function LoginPage() {
       <div className="relative hidden overflow-hidden bg-[#0b0c10] lg:flex lg:flex-col lg:justify-end">
         <img
           src="/login-sneaker.jpg"
-          alt="Sepatu putih bersih di meja kerja cuci sepatu bersama sikat kayu dan kain microfiber"
+          alt="Perbandingan sebelum dan sesudah cuci sepatu bersama alat pembersih"
           width={960}
           height={1280}
           fetchPriority="high"
-          className="absolute inset-0 h-full w-full object-cover object-center"
+          className="absolute inset-0 h-full w-full object-cover object-center opacity-40"
         />
         <div
-          className="absolute inset-0 bg-gradient-to-t from-[#0b0c10] via-[#0b0c10]/55 to-[#0b0c10]/20"
+          className="absolute inset-0 bg-gradient-to-t from-[#0b0c10] via-[#0b0c10]/75 to-[#0b0c10]/55"
           aria-hidden="true"
         />
         <div className="relative z-10 max-w-md space-y-3 p-10 xl:p-14">
