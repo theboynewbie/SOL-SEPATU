@@ -15,6 +15,7 @@ import {
   getConnectedBluetoothName,
   isWebBluetoothSupported,
   isWebSerialSupported,
+  loadLogoRasterEscPos,
   printViaWebBluetooth,
   printViaWebSerial,
 } from "@/lib/escpos";
@@ -84,16 +85,19 @@ export function ReceiptModal({ order, settings, onClose }: ReceiptModalProps) {
     order.customerPhone
   )}?text=${encodeURIComponent(waText)}`;
 
-  const buildPayload = () =>
-    docMode === "receipt"
-      ? buildReceiptEscPos(order, settings, paperWidth, autoCut)
-      : buildLabelEscPos(order, settings, paperWidth, autoCut);
+  const buildPayload = async () => {
+    const logoRaster = await loadLogoRasterEscPos("/sosa-logo.png", paperWidth);
+    return docMode === "receipt"
+      ? buildReceiptEscPos(order, settings, paperWidth, autoCut, logoRaster)
+      : buildLabelEscPos(order, settings, paperWidth, autoCut, logoRaster);
+  };
 
   const handleBluetoothPrint = async () => {
     setPrinting(true);
     setStatusMsg(null);
     try {
-      const deviceName = await printViaWebBluetooth(buildPayload());
+      const payload = await buildPayload();
+      const deviceName = await printViaWebBluetooth(payload);
       setConnectedPrinter(deviceName);
       setStatusMsg({
         tone: "ok",
@@ -116,7 +120,8 @@ export function ReceiptModal({ order, settings, onClose }: ReceiptModalProps) {
     setPrinting(true);
     setStatusMsg(null);
     try {
-      await printViaWebSerial(buildPayload());
+      const payload = await buildPayload();
+      await printViaWebSerial(payload);
       setStatusMsg({
         tone: "ok",
         text: `${docMode === "receipt" ? "Nota" : "Label sepatu"} terkirim ke printer USB.`,
@@ -242,9 +247,15 @@ export function ReceiptModal({ order, settings, onClose }: ReceiptModalProps) {
             {docMode === "receipt" ? (
               <>
                 <div className="text-center">
-                  <p className="text-sm font-bold tracking-tight">
-                    {settings.shopName}
-                  </p>
+                  <img
+                    src="/sosa-logo.png"
+                    alt={`Logo ${settings.shopName}`}
+                    width={64}
+                    height={68}
+                    className={`mx-auto mb-1.5 w-auto object-contain brightness-0 ${
+                      paperWidth === "58mm" ? "h-12" : "h-14"
+                    }`}
+                  />
                   <p className="text-[11px] text-gray-700">{settings.tagline}</p>
                   <p className="text-[11px] text-gray-700">{settings.address}</p>
                   <p className="text-[11px] text-gray-700">
@@ -355,6 +366,13 @@ export function ReceiptModal({ order, settings, onClose }: ReceiptModalProps) {
                     }
                   >
                     <div className="text-center">
+                      <img
+                        src="/sosa-logo.png"
+                        alt={`Logo ${settings.shopName}`}
+                        width={40}
+                        height={43}
+                        className="mx-auto mb-1 h-9 w-auto object-contain brightness-0"
+                      />
                       <p className="text-sm font-bold">{order.invoiceNo}</p>
                       <p className="text-[10px] text-gray-700">
                         {settings.shopName} | {idx + 1}/{order.items.length}

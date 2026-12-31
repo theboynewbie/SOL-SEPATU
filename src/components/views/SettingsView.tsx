@@ -15,6 +15,7 @@ import {
   getConnectedBluetoothName,
   isWebBluetoothSupported,
   isWebSerialSupported,
+  loadLogoRasterEscPos,
   printViaWebBluetooth,
 } from "@/lib/escpos";
 import { PrinterPaperWidth, ShopSettings } from "@/lib/types";
@@ -77,10 +78,13 @@ export function SettingsView({
     setPrinterBusy(true);
     setPrinterStatus(null);
     try {
+      const width = form.printerWidth ?? "58mm";
+      const logoRaster = await loadLogoRasterEscPos("/sosa-logo.png", width);
       const payload = buildTestPrintEscPos(
         form,
-        form.printerWidth ?? "58mm",
-        form.printerAutoCut ?? true
+        width,
+        form.printerAutoCut ?? true,
+        logoRaster
       );
       const name = await printViaWebBluetooth(payload);
       setConnectedPrinter(name);

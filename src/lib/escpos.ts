@@ -157,8 +157,95 @@ class EscPosBuilder {
     return this;
   }
 
+  rawBytes(data: Uint8Array): this {
+    for (let i = 0; i < data.length; i += 1) {
+      this.bytes.push(data[i]);
+    }
+    return this;
+  }
+
   build(): Uint8Array {
     return new Uint8Array(this.bytes);
+  }
+}
+
+/**
+ * Convert an app logo image (e.g. /sosa-logo.png) into an ESC/POS GS v 0
+ * 1-bit monochrome raster command for 58mm/80mm thermal printers.
+ */
+export async function loadLogoRasterEscPos(
+  imageUrl = "/sosa-logo.png",
+  paperWidth: PrinterPaperWidth = "58mm"
+): Promise<Uint8Array | null> {
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    return null;
+  }
+
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.crossOrigin = "anonymous";
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("Gagal memuat logo."));
+      el.src = imageUrl;
+    });
+
+    const targetWidth = paperWidth === "80mm" ? 240 : 192;
+    const widthBytes = targetWidth / 8;
+    const aspect = img.naturalHeight / Math.max(1, img.naturalWidth);
+    const targetHeight = Math.max(8, Math.round(targetWidth * aspect));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = targetWidth;
+    canvas.height = targetHeight;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, targetWidth, targetHeight);
+    ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
+
+    const pixels = ctx.getImageData(0, 0, targetWidth, targetHeight).data;
+    const rasterData = new Uint8Array(widthBytes * targetHeight);
+
+    for (let y = 0; y < targetHeight; y += 1) {
+      for (let xByte = 0; xByte < widthBytes; xByte += 1) {
+        let byte = 0;
+        for (let bit = 0; bit < 8; bit += 1) {
+          const x = xByte * 8 + bit;
+          const idx = (y * targetWidth + x) * 4;
+          const r = pixels[idx];
+          const g = pixels[idx + 1];
+          const b = pixels[idx + 2];
+          const a = pixels[idx + 3];
+          const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
+          if (a > 80 && luminance < 190) {
+            byte |= 0x80 >> bit;
+          }
+        }
+        rasterData[y * widthBytes + xByte] = byte;
+      }
+    }
+
+    const xL = widthBytes & 0xff;
+    const xH = (widthBytes >> 8) & 0xff;
+    const yL = targetHeight & 0xff;
+    const yH = (targetHeight >> 8) & 0xff;
+
+    const result = new Uint8Array(8 + rasterData.length + 1);
+    result[0] = GS;
+    result[1] = 0x76;
+    result[2] = 0x30;
+    result[3] = 0x00;
+    result[4] = xL;
+    result[5] = xH;
+    result[6] = yL;
+    result[7] = yH;
+    result.set(rasterData, 8);
+    result[result.length - 1] = LF;
+    return result;
+  } catch {
+    return null;
   }
 }
 
@@ -166,15 +253,21 @@ export function buildReceiptEscPos(
   order: Order,
   settings: ShopSettings,
   paperWidth: PrinterPaperWidth,
-  autoCut: boolean
+  autoCut: boolean,
+  logoRaster?: Uint8Array | null
 ): Uint8Array {
   const width = getCharsPerLine(paperWidth);
   const remaining = Math.max(0, order.totalAmount - order.paidAmount);
   const builder = new EscPosBuilder();
 
-  builder.init().align("center").bold(true).size(true);
-  builder.textLine(settings.shopName || "SOSA");
-  builder.size(false).bold(false);
+  builder.init().align("center");
+  if (logoRaster && logoRaster.length > 0) {
+    builder.rawBytes(logoRaster);
+  } else {
+    builder.bold(true).size(true);
+    builder.textLine(settings.shopName || "SOSA");
+    builder.size(false).bold(false);
+  }
   for (const line of wrapText(settings.tagline, width)) builder.rawLine(line);
   for (const line of wrapText(settings.address, width)) builder.rawLine(line);
   if (settings.whatsapp) builder.textLine(`WA: ${settings.whatsapp}`);
@@ -245,14 +338,19 @@ export function buildLabelEscPos(
   order: Order,
   settings: ShopSettings,
   paperWidth: PrinterPaperWidth,
-  autoCut: boolean
+  autoCut: boolean,
+  logoRaster?: Uint8Array | null
 ): Uint8Array {
   const width = getCharsPerLine(paperWidth);
   const builder = new EscPosBuilder();
 
   builder.init();
   order.items.forEach((item, index) => {
-    builder.align("center").bold(true).size(true);
+    builder.align("center");
+    if (logoRaster && logoRaster.length > 0) {
+      builder.rawBytes(logoRaster);
+    }
+    builder.bold(true).size(true);
     builder.textLine(order.invoiceNo);
     builder.size(false).bold(false);
     builder.textLine(
@@ -282,18 +380,18 @@ export function buildLabelEscPos(
 export function buildTestPrintEscPos(
   settings: ShopSettings,
   paperWidth: PrinterPaperWidth,
-  autoCut: boolean
+  autoCut: boolean,
+  logoRaster?: Uint8Array | null
 ): Uint8Array {
   const width = getCharsPerLine(paperWidth);
   const builder = new EscPosBuilder();
+  builder.init().align("center");
+  if (logoRaster && logoRaster.length > 0) {
+    builder.rawBytes(logoRaster);
+  } else {
+    builder.bold(true).size(true).textLine(settings.shopName || "SOSA").size(false).bold(false);
+  }
   builder
-    .init()
-    .align("center")
-    .bold(true)
-    .size(true)
-    .textLine(settings.shopName || "SOSA")
-    .size(false)
-    .bold(false)
     .textLine("TES CETAK PRINTER THERMAL")
     .textLine(`Ukuran Kertas: ${paperWidth} (${width} kol)`)
     .divider(width)
