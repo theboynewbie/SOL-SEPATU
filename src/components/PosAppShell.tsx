@@ -56,6 +56,19 @@ import { ServicesView } from "./views/ServicesView";
 import { SettingsView } from "./views/SettingsView";
 import { UsersView } from "./views/UsersView";
 
+const VALID_NAV_SECTIONS: NavSection[] = [
+  "dashboard",
+  "pos",
+  "orders",
+  "pickup",
+  "services",
+  "customers",
+  "expenses",
+  "reports",
+  "users",
+  "settings",
+];
+
 const STORAGE_KEYS = {
   orders: "solbersih-orders-v1",
   services: "solbersih-services-v1",
@@ -138,6 +151,11 @@ export function PosAppShell() {
       const savedTheme = localStorage.getItem(STORAGE_KEYS.theme);
       const dismissed = localStorage.getItem(STORAGE_KEYS.bannerDismissed);
 
+      const urlMenu = new URLSearchParams(window.location.search).get("menu");
+      if (urlMenu && VALID_NAV_SECTIONS.includes(urlMenu as NavSection)) {
+        setActiveNav(urlMenu as NavSection);
+      }
+
       if (savedOrders) setOrders(JSON.parse(savedOrders) as Order[]);
       if (savedServices) setServices(JSON.parse(savedServices) as ServiceItem[]);
       if (savedExpenses) setExpenses(JSON.parse(savedExpenses) as ExpenseItem[]);
@@ -168,8 +186,19 @@ export function PosAppShell() {
       .then((data: { authenticated?: boolean; profile?: UserProfile | null }) => {
         if (data.authenticated && data.profile) {
           setCurrentUser(data.profile);
+          const urlMenu = new URLSearchParams(window.location.search).get(
+            "menu"
+          ) as NavSection | null;
           if (data.profile.role === "teknisi") {
             setActiveNav("orders");
+            window.history.replaceState(null, "", "/?menu=orders");
+          } else if (
+            data.profile.role === "kasir" &&
+            urlMenu &&
+            !["dashboard", "pos", "orders", "pickup", "customers"].includes(urlMenu)
+          ) {
+            setActiveNav("dashboard");
+            window.history.replaceState(null, "", "/");
           }
         }
       })
@@ -264,13 +293,17 @@ export function PosAppShell() {
     setActiveNav(section);
     setDrawerOpen(false);
     setNotifOpen(false);
+    if (typeof window !== "undefined") {
+      const nextUrl = section === "dashboard" ? "/" : `/?menu=${section}`;
+      window.history.replaceState(null, "", nextUrl);
+    }
     window.scrollTo({ top: 0, behavior: "auto" });
   };
 
   const handleCreateOrder = (order: Order) => {
     setOrders((prev) => [order, ...prev]);
     setReceiptOrderId(order.id);
-    setActiveNav("orders");
+    handleNavigate("orders");
     showToast(`Order ${order.invoiceNo} berhasil disimpan.`);
     fetch("/api/orders", {
       method: "POST",
