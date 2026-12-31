@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { SignIn, UserPlus } from "@phosphor-icons/react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -222,12 +221,6 @@ export default function LoginPage() {
               : "Buat Akun"}
           </button>
         </form>
-
-        <p className="text-center text-xs text-[var(--text-muted)]">
-          <Link href="/" className="font-semibold text-blue-600 hover:underline dark:text-blue-400">
-            Kembali ke dashboard preview
-          </Link>
-        </p>
       </div>
     </main>
   );

@@ -186,6 +186,7 @@ export function PosAppShell() {
     setCurrentUser(null);
     setActiveNav("dashboard");
     showToast("Berhasil keluar dari akun.");
+    router.push("/login");
     router.refresh();
   };
 
