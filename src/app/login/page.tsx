@@ -1,19 +1,52 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { SignIn, UserPlus } from "@phosphor-icons/react";
+import {
+  Eye,
+  EyeSlash,
+  Moon,
+  SignIn,
+  Sun,
+  UserPlus,
+} from "@phosphor-icons/react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+
+const THEME_STORAGE_KEY = "solbersih-theme";
 
 export default function LoginPage() {
   const router = useRouter();
+  const [isDark, setIsDark] = useState(true);
   const [mode, setMode] = useState<"login" | "register">("login");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(THEME_STORAGE_KEY);
+      const darkActive = saved !== "light";
+      setIsDark(darkActive);
+      document.documentElement.classList.toggle("dark", darkActive);
+    } catch {
+      // Keep default dark mode if storage is unavailable.
+    }
+  }, []);
+
+  const toggleTheme = () => {
+    const next = !isDark;
+    setIsDark(next);
+    document.documentElement.classList.toggle("dark", next);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, next ? "dark" : "light");
+    } catch {
+      // Ignore storage write failure.
+    }
+  };
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -75,7 +108,20 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-[var(--canvas)] p-4">
+    <main className="relative flex min-h-dvh items-center justify-center bg-[var(--canvas)] p-4">
+      <button
+        type="button"
+        onClick={toggleTheme}
+        aria-label={isDark ? "Ubah ke mode terang" : "Ubah ke mode gelap"}
+        className="fixed right-4 top-4 inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--line-subtle)] bg-[var(--surface)] text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
+      >
+        {isDark ? (
+          <Sun size={20} aria-hidden="true" />
+        ) : (
+          <Moon size={20} aria-hidden="true" />
+        )}
+      </button>
+
       <div className="w-full max-w-md space-y-6 rounded-lg bg-[var(--surface)] p-6 sm:p-8">
         <div className="flex flex-col items-center text-center">
           <img
@@ -193,15 +239,32 @@ export default function LoginPage() {
             >
               Password
             </label>
-            <input
-              id="auth-password"
-              type="password"
-              autoComplete={mode === "login" ? "current-password" : "new-password"}
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              placeholder="Minimal 6 karakter"
-              className="surface-input min-h-[44px] w-full px-3 text-sm"
-            />
+            <div className="relative">
+              <input
+                id="auth-password"
+                type={showPassword ? "text" : "password"}
+                autoComplete={mode === "login" ? "current-password" : "new-password"}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder="Minimal 6 karakter"
+                className="surface-input min-h-[44px] w-full pl-3 pr-12 text-sm"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={
+                  showPassword ? "Sembunyikan password" : "Lihat password"
+                }
+                aria-pressed={showPassword}
+                className="absolute right-0 top-0 inline-flex h-[44px] w-[44px] items-center justify-center rounded-r-lg text-[var(--text-muted)] hover:text-[var(--text-strong)]"
+              >
+                {showPassword ? (
+                  <EyeSlash size={18} aria-hidden="true" />
+                ) : (
+                  <Eye size={18} aria-hidden="true" />
+                )}
+              </button>
+            </div>
           </div>
 
           <button
