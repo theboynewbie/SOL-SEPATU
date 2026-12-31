@@ -799,7 +799,39 @@ export function PosAppShell() {
               }}
             />
           ) : activeNav === "customers" ? (
-            <CustomersView orders={orders} searchQuery={searchQuery} />
+            <CustomersView
+              orders={orders}
+              searchQuery={searchQuery}
+              canDelete={canDeleteOrder}
+              onUpdateCustomer={(oldKey, next) => {
+                setOrders((prev) =>
+                  prev.map((order) => {
+                    const key = `${order.customerName
+                      .trim()
+                      .toLowerCase()}|${order.customerPhone.trim()}`;
+                    if (key !== oldKey) return order;
+                    return {
+                      ...order,
+                      customerName: next.name,
+                      customerPhone: next.phone,
+                    };
+                  })
+                );
+                showToast(`Data pelanggan "${next.name}" diperbarui.`);
+              }}
+              onDeleteCustomer={(customerKey) => {
+                setOrders((prev) =>
+                  prev.filter(
+                    (order) =>
+                      `${order.customerName
+                        .trim()
+                        .toLowerCase()}|${order.customerPhone.trim()}` !==
+                      customerKey
+                  )
+                );
+                showToast("Data pelanggan dan riwayat order terkait dihapus.");
+              }}
+            />
           ) : activeNav === "expenses" ? (
             <ExpensesView
               expenses={expenses}
