@@ -65,7 +65,7 @@ export function DashboardView({
   onAdvanceStatus,
   onNavigate,
 }: DashboardViewProps) {
-  const [trendRange, setTrendRange] = useState<"7" | "14">("7");
+  const [trendRange, setTrendRange] = useState<"1" | "7" | "30">("7");
   const [barWeek, setBarWeek] = useState<"this" | "prev">("this");
   const [page, setPage] = useState(1);
   const pageSize = 5;
@@ -109,6 +109,25 @@ export function DashboardView({
   }, [orders, expenses]);
 
   const dailySeries = useMemo(() => {
+    if (trendRange === "1") {
+      const now = new Date();
+      const todayKey = now.toISOString().slice(0, 10);
+      const buckets: { label: string; omzet: number; pasang: number; order: number }[] = [];
+      for (let h = 0; h < 24; h += 1) {
+        const hourOrders = orders.filter((order) => {
+          const dt = new Date(order.createdAt);
+          return dt.toISOString().slice(0, 10) === todayKey && dt.getHours() === h;
+        });
+        buckets.push({
+          label: `${String(h).padStart(2, "0")}:00`,
+          omzet: hourOrders.reduce((sum, order) => sum + order.totalAmount, 0),
+          pasang: hourOrders.reduce((sum, order) => sum + order.items.length, 0),
+          order: hourOrders.length,
+        });
+      }
+      return buckets;
+    }
+
     const days = Number(trendRange);
     const result: { label: string; omzet: number; pasang: number; order: number }[] = [];
     for (let i = days - 1; i >= 0; i -= 1) {
@@ -379,7 +398,9 @@ export function DashboardView({
                 Tren Omzet Order Masuk
               </h2>
               <p className="text-xs text-[var(--text-muted)]">
-                Total nilai order per tanggal berdasarkan transaksi tercatat
+                {trendRange === "1"
+                  ? "Total nilai order per jam untuk hari ini"
+                  : "Total nilai order per tanggal berdasarkan transaksi tercatat"}
               </p>
             </div>
             <label className="sr-only" htmlFor="trend-range-select">
@@ -388,11 +409,14 @@ export function DashboardView({
             <select
               id="trend-range-select"
               value={trendRange}
-              onChange={(event) => setTrendRange(event.target.value as "7" | "14")}
+              onChange={(event) =>
+                setTrendRange(event.target.value as "1" | "7" | "30")
+              }
               className="surface-input min-h-[44px] w-auto shrink-0 whitespace-nowrap px-3.5 pr-8 text-sm"
             >
+              <option value="1">1 hari (hari ini)</option>
               <option value="7">7 hari terakhir</option>
-              <option value="14">14 hari terakhir</option>
+              <option value="30">30 hari terakhir</option>
             </select>
           </div>
 
@@ -428,6 +452,7 @@ export function DashboardView({
                     tick={{ fill: tickColor, fontSize: 12 }}
                     axisLine={false}
                     tickLine={false}
+                    minTickGap={24}
                   />
                   <YAxis
                     tick={{ fill: tickColor, fontSize: 12 }}
