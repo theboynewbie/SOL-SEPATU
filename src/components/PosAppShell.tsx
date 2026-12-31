@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Bell,
   CashRegister,
@@ -14,6 +15,9 @@ import {
   Moon,
   Package,
   Receipt,
+  ShieldCheck,
+  SignIn,
+  SignOut,
   Sun,
   Tag,
   Users,
@@ -30,12 +34,14 @@ import {
   INITIAL_SERVICES,
   INITIAL_SETTINGS,
 } from "@/lib/seed";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   ExpenseItem,
   NavSection,
   Order,
   ServiceItem,
   ShopSettings,
+  UserProfile,
 } from "@/lib/types";
 import { OrderDetailModal } from "./ui/OrderDetailModal";
 import { ReceiptModal } from "./ui/ReceiptModal";
@@ -48,6 +54,7 @@ import { PosView } from "./views/PosView";
 import { ReportsView } from "./views/ReportsView";
 import { ServicesView } from "./views/ServicesView";
 import { SettingsView } from "./views/SettingsView";
+import { UsersView } from "./views/UsersView";
 
 const STORAGE_KEYS = {
   orders: "solbersih-orders-v1",
@@ -85,11 +92,16 @@ const NAV_GROUPS: { title: string; items: NavItemConfig[] }[] = [
   },
   {
     title: "SISTEM",
-    items: [{ id: "settings", label: "Pengaturan", icon: GearSix }],
+    items: [
+      { id: "users", label: "Manajemen User", icon: ShieldCheck },
+      { id: "settings", label: "Pengaturan", icon: GearSix },
+    ],
   },
 ];
 
 export function PosAppShell() {
+  const router = useRouter();
+  const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [storageError, setStorageError] = useState("");
   const [isDark, setIsDark] = useState(true);
@@ -149,6 +161,65 @@ export function PosAppShell() {
       setHydrated(true);
     }
   }, []);
+
+  useEffect(() => {
+    fetch("/api/auth/me")
+      .then((res) => res.json())
+      .then((data: { authenticated?: boolean; profile?: UserProfile | null }) => {
+        if (data.authenticated && data.profile) {
+          setCurrentUser(data.profile);
+          if (data.profile.role === "teknisi") {
+            setActiveNav("orders");
+          }
+        }
+      })
+      .catch(() => {
+        // Keep preview mode active if auth endpoint is unreachable.
+      });
+  }, []);
+
+  const handleSignOut = async () => {
+    const supabase = createSupabaseBrowserClient();
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
+    setCurrentUser(null);
+    setActiveNav("dashboard");
+    showToast("Berhasil keluar dari akun.");
+    router.refresh();
+  };
+
+  const allowedNavIds = useMemo<Set<NavSection>>(() => {
+    if (!currentUser || currentUser.role === "owner") {
+      return new Set<NavSection>([
+        "dashboard",
+        "pos",
+        "orders",
+        "pickup",
+        "services",
+        "customers",
+        "expenses",
+        "reports",
+        "users",
+        "settings",
+      ]);
+    }
+    if (currentUser.role === "kasir") {
+      return new Set<NavSection>(["dashboard", "pos", "orders", "pickup", "customers"]);
+    }
+    return new Set<NavSection>(["orders"]);
+  }, [currentUser]);
+
+  const visibleNavGroups = useMemo(
+    () =>
+      NAV_GROUPS.map((group) => ({
+        ...group,
+        items: group.items.filter((item) => allowedNavIds.has(item.id)),
+      })).filter((group) => group.items.length > 0),
+    [allowedNavIds]
+  );
+
+  const canDeleteOrder = !currentUser || currentUser.role === "owner";
 
   useEffect(() => {
     if (!hydrated) return;
@@ -311,7 +382,7 @@ export function PosAppShell() {
       </div>
 
       <nav aria-label="Menu utama" className="flex-1 overflow-y-auto px-3 py-4">
-        {NAV_GROUPS.map((group, groupIdx) => (
+        {visibleNavGroups.map((group, groupIdx) => (
           <div
             key={group.title}
             className={
@@ -512,25 +583,49 @@ export function PosAppShell() {
 
             <button
               type="button"
-              onClick={() => handleNavigate("settings")}
+              onClick={() =>
+                currentUser ? handleNavigate("settings") : router.push("/login")
+              }
               className="flex min-h-[44px] items-center gap-2.5 rounded-lg px-2 hover:bg-[var(--surface-hover)]"
-              aria-label="Buka pengaturan profil toko"
+              aria-label={currentUser ? "Profil pengguna" : "Masuk ke akun"}
             >
               <span
                 aria-hidden="true"
                 className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-purple-600 text-xs font-bold text-white"
               >
-                {getInitials(settings.cashierName)}
+                {getInitials(currentUser?.fullName ?? settings.cashierName)}
               </span>
               <span className="hidden text-left sm:block">
                 <span className="block text-sm font-semibold leading-tight text-[var(--text-strong)]">
-                  {settings.cashierName}
+                  {currentUser?.fullName ?? settings.cashierName}
                 </span>
                 <span className="block text-xs text-[var(--text-muted)]">
-                  {settings.cashierRole}
+                  {currentUser
+                    ? currentUser.role.toUpperCase()
+                    : settings.cashierRole}
                 </span>
               </span>
             </button>
+
+            {currentUser ? (
+              <button
+                type="button"
+                onClick={handleSignOut}
+                aria-label="Keluar dari akun"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-red-600 dark:hover:text-red-400"
+              >
+                <SignOut size={20} aria-hidden="true" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => router.push("/login")}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[var(--line-subtle)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
+              >
+                <SignIn size={16} aria-hidden="true" />
+                <span className="hidden sm:inline">Masuk</span>
+              </button>
+            )}
           </div>
         </header>
 
@@ -628,7 +723,11 @@ export function PosAppShell() {
               onOpenOrder={(order) => setSelectedOrderId(order.id)}
               onAdvanceStatus={handleAdvanceStatus}
               onOpenReceipt={(order) => setReceiptOrderId(order.id)}
-              onDeleteOrder={handleDeleteOrder}
+              onDeleteOrder={
+                canDeleteOrder
+                  ? handleDeleteOrder
+                  : () => showToast("Hanya akun Owner yang dapat menghapus order.")
+              }
               onNewOrder={() => handleNavigate("pos")}
             />
           ) : activeNav === "pickup" ? (
@@ -681,6 +780,11 @@ export function PosAppShell() {
             />
           ) : activeNav === "reports" ? (
             <ReportsView orders={orders} expenses={expenses} />
+          ) : activeNav === "users" ? (
+            <UsersView
+              currentUser={currentUser}
+              onLoginClick={() => router.push("/login")}
+            />
           ) : (
             <SettingsView
               settings={settings}

@@ -19,6 +19,7 @@ import {
   ORDER_STATUS_META,
   PAYMENT_METHOD_LABEL,
 } from "@/lib/format";
+import { compressShoePhoto } from "@/lib/image-compress";
 import { Order, OrderStatus, PaymentMethod, ShopSettings } from "@/lib/types";
 import { OrderStatusBadge, PaymentStatusBadge } from "./Badges";
 
@@ -73,22 +74,30 @@ export function OrderDetailModal({
   const remaining = Math.max(0, order.totalAmount - order.paidAmount);
   const overdue = isOverdue(order);
 
-  const handlePhotoUpload = (
+  const handlePhotoUpload = async (
     itemId: string,
     field: "photoBefore" | "photoAfter",
     file: File | undefined
   ) => {
     if (!file) return;
-    if (file.size > 1_500_000) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result !== "string") return;
+    try {
+      const result = await compressShoePhoto(file, 1024, 0.72);
       const nextItems = order.items.map((item) =>
-        item.id === itemId ? { ...item, [field]: reader.result as string } : item
+        item.id === itemId ? { ...item, [field]: result.dataUrl } : item
       );
       onUpdate(order.id, { items: nextItems });
-    };
-    reader.readAsDataURL(file);
+    } catch {
+      if (file.size > 1_500_000) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result !== "string") return;
+        const nextItems = order.items.map((item) =>
+          item.id === itemId ? { ...item, [field]: reader.result as string } : item
+        );
+        onUpdate(order.id, { items: nextItems });
+      };
+      reader.readAsDataURL(file);
+    }
   };
 
   const handleSettle = (event: React.FormEvent) => {
@@ -258,7 +267,7 @@ export function OrderDetailModal({
                           />
                         ) : (
                           <div className="flex aspect-video items-center justify-center rounded-md border border-dashed border-[var(--line-strong)] text-xs text-[var(--text-muted)]">
-                            Belum ada foto (maks 1,5 MB)
+                            Belum ada foto (otomatis WebP)
                           </div>
                         )}
                       </div>

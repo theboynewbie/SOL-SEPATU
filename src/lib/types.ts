@@ -95,6 +95,29 @@ export interface ShopSettings {
   printerAutoCut?: boolean;
 }
 
+export type UserRole = "owner" | "kasir" | "teknisi";
+
+export interface UserProfile {
+  id: string;
+  fullName: string;
+  email: string;
+  role: UserRole;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface ActivityLog {
+  id: string;
+  userId?: string | null;
+  userName: string;
+  userRole: UserRole;
+  action: string;
+  targetType: string;
+  targetId?: string | null;
+  summary: string;
+  createdAt: string;
+}
+
 export type NavSection =
   | "dashboard"
   | "pos"
@@ -104,4 +127,5 @@ export type NavSection =
   | "customers"
   | "expenses"
   | "reports"
+  | "users"
   | "settings";

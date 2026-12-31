@@ -8,6 +8,7 @@ import {
   Trash,
 } from "@phosphor-icons/react";
 import { formatIDR, generateInvoiceNo } from "@/lib/format";
+import { compressShoePhoto, formatBytes } from "@/lib/image-compress";
 import {
   Order,
   PaymentMethod,
@@ -132,15 +133,28 @@ export function PosView({ existingOrders, services, onCreateOrder }: PosViewProp
     );
   };
 
-  const handlePhoto = (shoeId: string, file: File | undefined) => {
-    if (!file || file.size > 1_500_000) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        updateShoe(shoeId, { photoBefore: reader.result });
-      }
-    };
-    reader.readAsDataURL(file);
+  const [photoHints, setPhotoHints] = useState<Record<string, string>>({});
+
+  const handlePhoto = async (shoeId: string, file: File | undefined) => {
+    if (!file) return;
+    try {
+      const result = await compressShoePhoto(file, 1024, 0.72);
+      updateShoe(shoeId, { photoBefore: result.dataUrl });
+      setPhotoHints((prev) => ({
+        ...prev,
+        [shoeId]: `Terkompres WebP (${formatBytes(result.originalBytes)} -> ${formatBytes(
+          result.compressedBytes
+        )})`,
+      }));
+    } catch {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") {
+          updateShoe(shoeId, { photoBefore: reader.result });
+        }
+      };
+      reader.readAsDataURL(file);
+    }
   };
 
   const handleSubmit = (event: React.FormEvent) => {
@@ -474,12 +488,12 @@ export function PosView({ existingOrders, services, onCreateOrder }: PosViewProp
                     <label className="flex min-h-[72px] flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-[var(--line-strong)] px-3 py-2 text-center text-xs text-[var(--text-muted)] hover:bg-[var(--surface-hover)]">
                       {shoe.photoBefore ? (
                         <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-                          Foto terpasang (klik untuk ganti)
+                          {photoHints[shoe.id] ?? "Foto terpasang (klik untuk ganti)"}
                         </span>
                       ) : (
                         <>
                           <Camera size={18} aria-hidden="true" />
-                          <span>Upload foto (maks 1,5 MB)</span>
+                          <span>Upload foto (otomatis kompres WebP)</span>
                         </>
                       )}
                       <input
