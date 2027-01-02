@@ -14,7 +14,21 @@ data class UserProfile(
     @SerialName("full_name") val fullName: String = "Pengguna",
     val email: String = "",
     val role: String = "kasir",
-    @SerialName("is_active") val isActive: Boolean = true
+    @SerialName("is_active") val isActive: Boolean = true,
+    @SerialName("created_at") val createdAt: String = ""
+)
+
+@Serializable
+data class ActivityLogRecord(
+    val id: String = "",
+    @SerialName("user_id") val userId: String? = null,
+    @SerialName("user_name") val userName: String = "",
+    @SerialName("user_role") val userRole: String = "kasir",
+    val action: String = "",
+    @SerialName("target_type") val targetType: String = "",
+    @SerialName("target_id") val targetId: String? = null,
+    val summary: String = "",
+    @SerialName("created_at") val createdAt: String = ""
 )
 
 @Serializable

@@ -20,7 +20,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AdminPanelSettings
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Inventory2
@@ -28,6 +32,7 @@ import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.ListAlt
 import androidx.compose.material.icons.outlined.LocalOffer
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.PointOfSale
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Refresh
@@ -63,6 +68,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import id.sosa.cashier.data.ActivityLogRecord
 import id.sosa.cashier.data.ExpenseRecord
 import id.sosa.cashier.data.Formatters
 import id.sosa.cashier.data.OrderRecord
@@ -73,13 +79,16 @@ import id.sosa.cashier.data.UserProfile
 import id.sosa.cashier.printer.EscPosPrinter
 import id.sosa.cashier.printer.PairedPrinter
 import id.sosa.cashier.ui.components.ReceiptDialog
+import id.sosa.cashier.ui.screens.CustomersScreen
 import id.sosa.cashier.ui.screens.DashboardScreen
 import id.sosa.cashier.ui.screens.ExpensesScreen
 import id.sosa.cashier.ui.screens.LoginScreen
 import id.sosa.cashier.ui.screens.OrdersScreen
 import id.sosa.cashier.ui.screens.PosScreen
+import id.sosa.cashier.ui.screens.ReportsScreen
 import id.sosa.cashier.ui.screens.ServicesScreen
 import id.sosa.cashier.ui.screens.SettingsScreen
+import id.sosa.cashier.ui.screens.UsersScreen
 import id.sosa.cashier.ui.theme.SosaTheme
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
@@ -91,7 +100,10 @@ enum class AppTab(val label: String, val icon: ImageVector) {
     Orders("Antrean", Icons.Outlined.ListAlt),
     Pickup("Ambil", Icons.Outlined.Inventory2),
     Services("Layanan", Icons.Outlined.LocalOffer),
+    Customers("Pelanggan", Icons.Outlined.People),
     Expenses("Pengeluaran", Icons.Outlined.ReceiptLong),
+    Reports("Laporan", Icons.Outlined.BarChart),
+    Users("User", Icons.Outlined.AdminPanelSettings),
     Settings("Pengaturan", Icons.Outlined.Settings)
 }
 
@@ -123,6 +135,8 @@ fun SosaCashierRoot(repo: SupabaseRepository) {
     var services by remember { mutableStateOf<List<ServiceItem>>(emptyList()) }
     var expenses by remember { mutableStateOf<List<ExpenseRecord>>(emptyList()) }
     var settings by remember { mutableStateOf(ShopSettingsRecord()) }
+    var usersList by remember { mutableStateOf<List<UserProfile>>(emptyList()) }
+    var activityLogs by remember { mutableStateOf<List<ActivityLogRecord>>(emptyList()) }
     var receiptOrder by remember { mutableStateOf<OrderRecord?>(null) }
 
     var pairedPrinters by remember { mutableStateOf<List<PairedPrinter>>(emptyList()) }
@@ -154,6 +168,10 @@ fun SosaCashierRoot(repo: SupabaseRepository) {
             repo.fetchServices().onSuccess { services = it }
             repo.fetchExpenses().onSuccess { expenses = it }
             repo.fetchSettings().onSuccess { settings = it }
+            if (currentUser?.role == "owner") {
+                repo.fetchAllProfiles().onSuccess { usersList = it }
+                repo.fetchActivityLogs().onSuccess { activityLogs = it }
+            }
         }
     }
 
@@ -217,7 +235,7 @@ fun SosaCashierRoot(repo: SupabaseRepository) {
             val role = currentUser?.role ?: "kasir"
             val allowedTabs = when (role) {
                 "owner" -> AppTab.entries
-                "kasir" -> listOf(AppTab.Dashboard, AppTab.Pos, AppTab.Orders, AppTab.Pickup, AppTab.Settings)
+                "kasir" -> listOf(AppTab.Dashboard, AppTab.Pos, AppTab.Orders, AppTab.Pickup, AppTab.Customers, AppTab.Settings)
                 else -> listOf(AppTab.Orders, AppTab.Settings)
             }
             val phoneBottomTabs = when (role) {
@@ -236,6 +254,7 @@ fun SosaCashierRoot(repo: SupabaseRepository) {
                         when (activeTab) {
                             AppTab.Dashboard -> DashboardScreen(
                                 orders = orders,
+                                services = services,
                                 isTablet = isTablet,
                                 onNewOrder = { activeTab = AppTab.Pos },
                                 onAdvanceStatus = { order ->
@@ -303,6 +322,25 @@ fun SosaCashierRoot(repo: SupabaseRepository) {
                                         }.onFailure { showMessage(it.message ?: "Gagal update") }
                                     }
                                 },
+                                onRecordPayment = { order, addAmount, method ->
+                                    scope.launch {
+                                        val nextPaid = (order.paidAmount + addAmount).coerceAtMost(order.totalAmount)
+                                        val nextStatus = when {
+                                            nextPaid >= order.totalAmount -> "lunas"
+                                            nextPaid > 0 -> "dp"
+                                            else -> "belum_bayar"
+                                        }
+                                        val patch = buildJsonObject {
+                                            put("paid_amount", nextPaid)
+                                            put("payment_status", nextStatus)
+                                            put("payment_method", method)
+                                        }
+                                        repo.updateOrder(order.id, patch).onSuccess {
+                                            syncAllData()
+                                            showMessage("Pembayaran ${order.invoiceNo} dicatat.")
+                                        }.onFailure { showMessage(it.message ?: "Gagal catat pembayaran") }
+                                    }
+                                },
                                 onPrintOrder = { receiptOrder = it },
                                 onDeleteOrder = { order ->
                                     scope.launch {
@@ -331,6 +369,46 @@ fun SosaCashierRoot(repo: SupabaseRepository) {
                                             syncAllData()
                                             showMessage("Layanan dihapus.")
                                         }.onFailure { showMessage(it.message ?: "Gagal hapus") }
+                                    }
+                                }
+                            )
+
+                            AppTab.Customers -> CustomersScreen(
+                                orders = orders,
+                                canDelete = role == "owner",
+                                onUpdateCustomer = { ids, name, phone ->
+                                    scope.launch {
+                                        repo.updateCustomerOrders(ids, name, phone).onSuccess {
+                                            syncAllData()
+                                            showMessage("Data pelanggan diperbarui.")
+                                        }.onFailure { showMessage(it.message ?: "Gagal update pelanggan") }
+                                    }
+                                },
+                                onDeleteCustomer = { ids ->
+                                    scope.launch {
+                                        repo.deleteCustomerOrders(ids).onSuccess {
+                                            syncAllData()
+                                            showMessage("Pelanggan & riwayat order dihapus.")
+                                        }.onFailure { showMessage(it.message ?: "Gagal hapus pelanggan") }
+                                    }
+                                }
+                            )
+
+                            AppTab.Reports -> ReportsScreen(
+                                orders = orders,
+                                expenses = expenses
+                            )
+
+                            AppTab.Users -> UsersScreen(
+                                currentUser = currentUser!!,
+                                users = usersList,
+                                logs = activityLogs,
+                                onUpdateUser = { target, nextRole, nextActive ->
+                                    scope.launch {
+                                        repo.updateProfile(target.id, nextRole, nextActive).onSuccess {
+                                            syncAllData()
+                                            showMessage("User ${target.fullName} diperbarui.")
+                                        }.onFailure { showMessage(it.message ?: "Gagal update user") }
                                     }
                                 }
                             )
@@ -488,6 +566,7 @@ fun SosaCashierRoot(repo: SupabaseRepository) {
                                     .width(230.dp)
                                     .fillMaxHeight()
                                     .background(MaterialTheme.colorScheme.surface)
+                                    .verticalScroll(rememberScrollState())
                                     .padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {

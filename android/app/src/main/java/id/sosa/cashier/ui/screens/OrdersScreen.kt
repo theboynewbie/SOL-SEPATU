@@ -16,10 +16,13 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Chat
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Print
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -30,6 +33,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import id.sosa.cashier.data.Formatters
 import id.sosa.cashier.data.OrderRecord
@@ -59,21 +64,31 @@ fun OrdersScreen(
     isTablet: Boolean,
     onAdvanceStatus: (OrderRecord) -> Unit,
     onSettleAndComplete: (OrderRecord) -> Unit,
+    onRecordPayment: (OrderRecord, addAmount: Int, method: String) -> Unit,
     onPrintOrder: (OrderRecord) -> Unit,
     onDeleteOrder: (OrderRecord) -> Unit
 ) {
     val context = LocalContext.current
+    var searchQuery by remember { mutableStateOf("") }
     var filter by remember(pickupOnly) { mutableStateOf(if (pickupOnly) "siap_diambil" else "semua") }
     var deleteTarget by remember { mutableStateOf<OrderRecord?>(null) }
+    var payTarget by remember { mutableStateOf<OrderRecord?>(null) }
 
-    val filtered = remember(orders, filter, pickupOnly) {
+    val filtered = remember(orders, filter, pickupOnly, searchQuery) {
+        val q = searchQuery.trim().lowercase()
         orders.filter { order ->
-            when {
+            val matchFilter = when {
                 pickupOnly -> order.status == "siap_diambil"
                 filter == "semua" -> true
                 filter == "terlambat" -> Formatters.isOverdue(order)
                 else -> order.status == filter
             }
+            val matchQuery = q.isEmpty() ||
+                order.invoiceNo.lowercase().contains(q) ||
+                order.customerName.lowercase().contains(q) ||
+                order.customerPhone.lowercase().contains(q) ||
+                order.items.any { it.brand.lowercase().contains(q) }
+            matchFilter && matchQuery
         }.sortedWith(compareByDescending<OrderRecord> { it.isExpress }.thenBy { it.dueDate })
     }
 
@@ -87,6 +102,15 @@ fun OrdersScreen(
             text = if (pickupOnly) "Pengambilan & Pelunasan" else "Antrean Order",
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold
+        )
+
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = { Text("Cari nota, nama, WA, atau merek sepatu...") },
+            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
         )
 
         if (!pickupOnly) {
@@ -244,6 +268,12 @@ fun OrdersScreen(
                                     }
                                 }
 
+                                if (remaining > 0 && !pickupOnly) {
+                                    IconButton(onClick = { payTarget = order }) {
+                                        Icon(Icons.Outlined.Payments, contentDescription = "Catat bayar", tint = AmberAccent)
+                                    }
+                                }
+
                                 IconButton(onClick = { onPrintOrder(order) }) {
                                     Icon(Icons.Outlined.Print, contentDescription = "Cetak nota")
                                 }
@@ -259,6 +289,44 @@ fun OrdersScreen(
                 }
             }
         }
+    }
+
+    payTarget?.let { target ->
+        val rem = (target.totalAmount - target.paidAmount).coerceAtLeast(0)
+        var amountStr by remember(target.id) { mutableStateOf(rem.toString()) }
+        var method by remember(target.id) { mutableStateOf(target.paymentMethod) }
+        AlertDialog(
+            onDismissRequest = { payTarget = null },
+            title = { Text("Catat Pembayaran") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${target.invoiceNo} | ${target.customerName}")
+                    Text("Sisa tagihan: ${Formatters.idr(rem)}", fontWeight = FontWeight.Bold, color = AmberAccent)
+                    OutlinedTextField(
+                        value = amountStr,
+                        onValueChange = { amountStr = it },
+                        label = { Text("Nominal Bayar (Rp)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("qris" to "QRIS", "tunai" to "Tunai", "transfer" to "Transfer").forEach { (id, lbl) ->
+                            FilterChip(selected = method == id, onClick = { method = id }, label = { Text(lbl) })
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val add = (amountStr.toIntOrNull() ?: 0).coerceIn(0, rem)
+                    if (add > 0) {
+                        onRecordPayment(target, add, method)
+                        payTarget = null
+                    }
+                }) { Text("Simpan Bayar") }
+            },
+            dismissButton = { TextButton(onClick = { payTarget = null }) { Text("Batal") } }
+        )
     }
 
     deleteTarget?.let { target ->

@@ -304,9 +304,12 @@ fun SettingsScreen(
     onSignOut: () -> Unit
 ) {
     var shopName by remember(settings) { mutableStateOf(settings.shopName) }
+    var tagline by remember(settings) { mutableStateOf(settings.tagline) }
     var address by remember(settings) { mutableStateOf(settings.address) }
     var whatsapp by remember(settings) { mutableStateOf(settings.whatsapp) }
     var footer by remember(settings) { mutableStateOf(settings.receiptFooter) }
+    var waReceipt by remember(settings) { mutableStateOf(settings.waTemplateReceipt) }
+    var waReady by remember(settings) { mutableStateOf(settings.waTemplateReady) }
     var paperWidth by remember(settings) { mutableStateOf(settings.printerWidth) }
     var autoCut by remember(settings) { mutableStateOf(settings.printerAutoCut) }
 
@@ -366,17 +369,28 @@ fun SettingsScreen(
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Profil Toko & Struk", fontWeight = FontWeight.Bold)
                 OutlinedTextField(value = shopName, onValueChange = { shopName = it }, label = { Text("Nama Toko") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = tagline, onValueChange = { tagline = it }, label = { Text("Subjudul Nota") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("Alamat") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = whatsapp, onValueChange = { whatsapp = it }, label = { Text("WhatsApp Toko") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = footer, onValueChange = { footer = it }, label = { Text("Catatan Kaki Struk") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = waReceipt, onValueChange = { waReceipt = it }, label = { Text("Template WA Nota Masuk") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = waReady, onValueChange = { waReady = it }, label = { Text("Template WA Siap Diambil") }, modifier = Modifier.fillMaxWidth())
+                Text(
+                    "Variabel: {nama}, {nota}, {toko}, {sepatu}, {total}, {sisa}, {estimasi}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Button(
                     onClick = {
                         onSaveSettings(
                             settings.copy(
                                 shopName = shopName.trim(),
+                                tagline = tagline.trim(),
                                 address = address.trim(),
                                 whatsapp = whatsapp.trim(),
                                 receiptFooter = footer.trim(),
+                                waTemplateReceipt = waReceipt.trim(),
+                                waTemplateReady = waReady.trim(),
                                 printerWidth = paperWidth,
                                 printerAutoCut = autoCut
                             )

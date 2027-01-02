@@ -472,4 +472,90 @@ class SupabaseRepository(context: Context) {
             Result.failure(e)
         }
     }
+
+    suspend fun fetchAllProfiles(): Result<List<UserProfile>> = withContext(Dispatchers.IO) {
+        try {
+            val req = authBuilder(
+                "$baseUrl/rest/v1/profiles?select=id,full_name,email,role,is_active,created_at&order=created_at.asc"
+            ).get().build()
+            http.newCall(req).execute().use { resp ->
+                val body = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    return@withContext Result.failure(Exception(extractError(body, "Gagal memuat user.")))
+                }
+                Result.success(json.decodeFromString(body))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateProfile(targetId: String, role: String, isActive: Boolean): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            try {
+                val payload = buildJsonObject {
+                    put("role", role)
+                    put("is_active", isActive)
+                    put("updated_at", Formatters.nowIso())
+                }.toString()
+                val req = authBuilder("$baseUrl/rest/v1/profiles?id=eq.$targetId")
+                    .header("Prefer", "return=minimal")
+                    .patch(payload.toRequestBody(jsonMedia))
+                    .build()
+                http.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        return@withContext Result.failure(
+                            Exception(extractError(resp.body?.string().orEmpty(), "Gagal update user."))
+                        )
+                    }
+                    Result.success(Unit)
+                }
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
+
+    suspend fun fetchActivityLogs(): Result<List<ActivityLogRecord>> = withContext(Dispatchers.IO) {
+        try {
+            val req = authBuilder(
+                "$baseUrl/rest/v1/activity_logs?select=*&order=created_at.desc&limit=30"
+            ).get().build()
+            http.newCall(req).execute().use { resp ->
+                val body = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) return@withContext Result.success(emptyList())
+                Result.success(json.decodeFromString(body))
+            }
+        } catch (_: Exception) {
+            Result.success(emptyList())
+        }
+    }
+
+    suspend fun updateCustomerOrders(orderIds: List<String>, name: String, phone: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            try {
+                for (id in orderIds) {
+                    val patch = buildJsonObject {
+                        put("customer_name", name)
+                        put("customer_phone", phone)
+                        put("updated_at", Formatters.nowIso())
+                    }
+                    updateOrder(id, patch).getOrThrow()
+                }
+                Result.success(Unit)
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
+
+    suspend fun deleteCustomerOrders(orderIds: List<String>): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            try {
+                for (id in orderIds) {
+                    deleteOrder(id).getOrThrow()
+                }
+                Result.success(Unit)
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
 }
