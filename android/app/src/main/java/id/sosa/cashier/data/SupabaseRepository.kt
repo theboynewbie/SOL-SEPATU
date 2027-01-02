@@ -59,6 +59,50 @@ class SupabaseRepository(context: Context) {
         get() = prefs.getString("printer_name", "") ?: ""
         set(value) { prefs.edit().putString("printer_name", value).apply() }
 
+    fun saveCachedProfile(profile: UserProfile) {
+        try {
+            prefs.edit().putString("cached_profile", json.encodeToString(profile)).apply()
+        } catch (_: Exception) {}
+    }
+
+    fun getCachedProfile(): UserProfile? {
+        return try {
+            val raw = prefs.getString("cached_profile", null) ?: return null
+            json.decodeFromString<UserProfile>(raw)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun saveCachedSnapshot(
+        orders: List<OrderRecord>,
+        services: List<ServiceItem>,
+        settings: ShopSettingsRecord
+    ) {
+        try {
+            prefs.edit()
+                .putString("cached_orders", json.encodeToString(orders))
+                .putString("cached_services", json.encodeToString(services))
+                .putString("cached_settings", json.encodeToString(settings))
+                .apply()
+        } catch (_: Exception) {}
+    }
+
+    fun getCachedOrders(): List<OrderRecord> = try {
+        val raw = prefs.getString("cached_orders", null) ?: return emptyList()
+        json.decodeFromString(raw)
+    } catch (_: Exception) { emptyList() }
+
+    fun getCachedServices(): List<ServiceItem> = try {
+        val raw = prefs.getString("cached_services", null) ?: return emptyList()
+        json.decodeFromString(raw)
+    } catch (_: Exception) { emptyList() }
+
+    fun getCachedSettings(): ShopSettingsRecord = try {
+        val raw = prefs.getString("cached_settings", null) ?: return ShopSettingsRecord()
+        json.decodeFromString(raw)
+    } catch (_: Exception) { ShopSettingsRecord() }
+
     fun hasSession(): Boolean = accessToken.isNotBlank() && userId.isNotBlank()
 
     fun clearSession() {
@@ -66,6 +110,10 @@ class SupabaseRepository(context: Context) {
             .remove("access_token")
             .remove("refresh_token")
             .remove("user_id")
+            .remove("cached_profile")
+            .remove("cached_orders")
+            .remove("cached_services")
+            .remove("cached_settings")
             .apply()
     }
 
@@ -203,7 +251,7 @@ class SupabaseRepository(context: Context) {
     suspend fun fetchOrders(): Result<List<OrderRecord>> = withContext(Dispatchers.IO) {
         try {
             val req = authBuilder(
-                "$baseUrl/rest/v1/orders?select=*,order_items(*)&order=created_at.desc"
+                "$baseUrl/rest/v1/orders?select=id,invoice_no,customer_name,customer_phone,created_at,due_date,completed_at,status,payment_status,payment_method,total_amount,paid_amount,discount,is_express,notes,order_items(id,order_id,brand,color,size,material,condition_note,service_id,service_name,add_on_ids,add_on_names,price)&order=created_at.desc&limit=250"
             ).get().build()
             http.newCall(req).execute().use { resp ->
                 val body = resp.body?.string().orEmpty()

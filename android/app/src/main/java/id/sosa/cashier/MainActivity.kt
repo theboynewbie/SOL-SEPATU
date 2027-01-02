@@ -181,18 +181,30 @@ fun SosaCashierRoot(repo: SupabaseRepository) {
                 settingsDef.await().onSuccess { settings = it }
                 usersDef?.await()?.onSuccess { usersList = it }
                 logsDef?.await()?.onSuccess { activityLogs = it }
+                repo.saveCachedSnapshot(orders, services, settings)
             }
         }
     }
 
     LaunchedEffect(Unit) {
         if (repo.hasSession()) {
+            // Paint cached profile and data immediately on cold start.
+            repo.getCachedProfile()?.let { cached ->
+                currentUser = cached
+                if (cached.role == "teknisi") activeTab = AppTab.Orders
+                orders = repo.getCachedOrders()
+                services = repo.getCachedServices()
+                settings = repo.getCachedSettings()
+            }
             repo.fetchMyProfile().onSuccess { profile ->
                 currentUser = profile
+                repo.saveCachedProfile(profile)
                 if (profile.role == "teknisi") activeTab = AppTab.Orders
                 syncAllData()
             }.onFailure {
-                repo.clearSession()
+                if (currentUser == null) {
+                    repo.clearSession()
+                }
             }
         }
     }
@@ -219,6 +231,7 @@ fun SosaCashierRoot(repo: SupabaseRepository) {
                         authInfo = null
                         repo.signIn(email, password).onSuccess { profile ->
                             currentUser = profile
+                            repo.saveCachedProfile(profile)
                             activeTab = if (profile.role == "teknisi") AppTab.Orders else AppTab.Dashboard
                             syncAllData()
                         }.onFailure { err ->
