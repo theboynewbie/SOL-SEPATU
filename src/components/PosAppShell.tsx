@@ -69,6 +69,19 @@ const ViewLoadingFallback = () => (
   </div>
 );
 
+const viewLoaders: Record<NavSection, () => Promise<unknown>> = {
+  dashboard: () => import("./views/DashboardView"),
+  pos: () => import("./views/PosView"),
+  orders: () => import("./views/OrdersView"),
+  pickup: () => import("./views/PickupView"),
+  services: () => import("./views/ServicesView"),
+  customers: () => import("./views/CustomersView"),
+  expenses: () => import("./views/ExpensesView"),
+  reports: () => import("./views/ReportsView"),
+  users: () => import("./views/UsersView"),
+  settings: () => import("./views/SettingsView"),
+};
+
 const DashboardView = dynamic(
   () => import("./views/DashboardView").then((m) => m.DashboardView),
   { loading: ViewLoadingFallback }
@@ -410,6 +423,54 @@ export function PosAppShell({ initialUser = null }: PosAppShellProps) {
 
   const canDeleteOrder = !currentUser || currentUser.role === "owner";
 
+  const prefetchedRef = useRef(false);
+
+  const preloadView = useCallback((section: NavSection) => {
+    const loader = viewLoaders[section];
+    if (loader) {
+      void loader();
+    }
+  }, []);
+
+  // Silently preload all allowed screen chunks after initial paint so menu clicks feel instant.
+  useEffect(() => {
+    if (!hydrated || prefetchedRef.current) return;
+    prefetchedRef.current = true;
+    const warm = () => {
+      allowedNavIds.forEach((section) => {
+        if (section !== activeNav) {
+          void viewLoaders[section]();
+        }
+      });
+    };
+    const w = window as unknown as {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === "function") {
+      const id = w.requestIdleCallback(warm, { timeout: 1200 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(warm, 300);
+    return () => window.clearTimeout(timer);
+  }, [hydrated, allowedNavIds, activeNav]);
+
+  // Keep instant cloud cache in sync on every optimistic edit so refresh renders in 0ms.
+  useEffect(() => {
+    if (!hydrated || !cloudSynced) return;
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(
+          STORAGE_KEYS.cloudCache,
+          JSON.stringify({ orders, services, expenses, settings })
+        );
+      } catch {
+        // Ignore quota errors on large inline photos.
+      }
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [hydrated, cloudSynced, orders, services, expenses, settings]);
+
   useEffect(() => {
     if (!hydrated || cloudSynced || currentUser) return;
     try {
@@ -622,6 +683,8 @@ export function PosAppShell({ initialUser = null }: PosAppShellProps) {
                     <button
                       type="button"
                       onClick={() => handleNavigate(item.id)}
+                      onMouseEnter={() => preloadView(item.id)}
+                      onFocus={() => preloadView(item.id)}
                       aria-current={isActive ? "page" : undefined}
                       className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg px-3 text-sm ${
                         isActive
@@ -1212,6 +1275,7 @@ export function PosAppShell({ initialUser = null }: PosAppShellProps) {
               key={tab.id}
               type="button"
               onClick={() => handleNavigate(tab.id)}
+              onPointerDown={() => preloadView(tab.id)}
               aria-current={active ? "page" : undefined}
               className={`flex min-h-[60px] flex-col items-center justify-center gap-1 text-[11px] font-semibold ${
                 active

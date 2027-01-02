@@ -26,12 +26,24 @@ const ROLE_BADGE_CLASS: Record<UserRole, string> = {
   teknisi: "bg-amber-100 text-amber-800 dark:bg-amber-950/90 dark:text-amber-300",
 };
 
+const usersViewCache: {
+  hasAdminKey: boolean;
+  users: UserProfile[];
+  logs: ActivityLog[];
+  loaded: boolean;
+} = {
+  hasAdminKey: false,
+  users: [],
+  logs: [],
+  loaded: false,
+};
+
 export function UsersView({ currentUser, onLoginClick }: UsersViewProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [hasAdminKey, setHasAdminKey] = useState(false);
-  const [users, setUsers] = useState<UserProfile[]>([]);
-  const [logs, setLogs] = useState<ActivityLog[]>([]);
+  const [hasAdminKey, setHasAdminKey] = useState(usersViewCache.hasAdminKey);
+  const [users, setUsers] = useState<UserProfile[]>(usersViewCache.users);
+  const [logs, setLogs] = useState<ActivityLog[]>(usersViewCache.logs);
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -42,7 +54,7 @@ export function UsersView({ currentUser, onLoginClick }: UsersViewProps) {
 
   const loadUsers = useCallback(async () => {
     if (!currentUser || currentUser.role !== "owner") return;
-    setLoading(true);
+    if (!usersViewCache.loaded) setLoading(true);
     setError("");
     try {
       const res = await fetch("/api/users");
@@ -56,9 +68,16 @@ export function UsersView({ currentUser, onLoginClick }: UsersViewProps) {
         setError(json.error ?? "Gagal memuat data user.");
         return;
       }
-      setHasAdminKey(Boolean(json.hasAdminKey));
-      setUsers(json.users ?? []);
-      setLogs(json.logs ?? []);
+      const nextAdmin = Boolean(json.hasAdminKey);
+      const nextUsers = json.users ?? [];
+      const nextLogs = json.logs ?? [];
+      usersViewCache.hasAdminKey = nextAdmin;
+      usersViewCache.users = nextUsers;
+      usersViewCache.logs = nextLogs;
+      usersViewCache.loaded = true;
+      setHasAdminKey(nextAdmin);
+      setUsers(nextUsers);
+      setLogs(nextLogs);
     } catch {
       setError("Tidak dapat terhubung ke server.");
     } finally {
