@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  ArrowClockwise,
   Bell,
   CashRegister,
   ChartBar,
@@ -35,6 +36,20 @@ import {
   INITIAL_SETTINGS,
 } from "@/lib/seed";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import {
+  dbAddExpense,
+  dbClearOrdersAndExpenses,
+  dbCreateOrder,
+  dbDeleteCustomerOrders,
+  dbDeleteExpense,
+  dbDeleteOrder,
+  dbDeleteService,
+  dbSaveSettings,
+  dbUpdateCustomerOrders,
+  dbUpdateOrder,
+  dbUpsertService,
+  fetchCloudSnapshot,
+} from "@/lib/supabase/db";
 import {
   ExpenseItem,
   NavSection,
@@ -115,6 +130,8 @@ const NAV_GROUPS: { title: string; items: NavItemConfig[] }[] = [
 export function PosAppShell() {
   const router = useRouter();
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+  const [cloudSynced, setCloudSynced] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [storageError, setStorageError] = useState("");
   const [isDark, setIsDark] = useState(true);
@@ -125,9 +142,9 @@ export function PosAppShell() {
   const [searchQuery, setSearchQuery] = useState("");
   const [toast, setToast] = useState<string | null>(null);
 
-  const [orders, setOrders] = useState<Order[]>(INITIAL_ORDERS);
+  const [orders, setOrders] = useState<Order[]>([]);
   const [services, setServices] = useState<ServiceItem[]>(INITIAL_SERVICES);
-  const [expenses, setExpenses] = useState<ExpenseItem[]>(INITIAL_EXPENSES);
+  const [expenses, setExpenses] = useState<ExpenseItem[]>([]);
   const [settings, setSettings] = useState<ShopSettings>(INITIAL_SETTINGS);
 
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
@@ -142,12 +159,33 @@ export function PosAppShell() {
     }, 2800);
   }, []);
 
+  const syncFromCloud = useCallback(async (showFeedback = false) => {
+    setSyncing(true);
+    setStorageError("");
+    try {
+      const snap = await fetchCloudSnapshot();
+      setOrders(snap.orders);
+      if (snap.services.length > 0) setServices(snap.services);
+      setExpenses(snap.expenses);
+      if (snap.settings) {
+        setSettings((prev) => ({ ...prev, ...snap.settings }));
+      }
+      setCloudSynced(true);
+      if (showFeedback) showToast("Data tersinkron dengan server.");
+    } catch (err) {
+      setStorageError(
+        err instanceof Error
+          ? `Gagal sinkronisasi Supabase: ${err.message}`
+          : "Gagal memuat data dari Supabase."
+      );
+    } finally {
+      setSyncing(false);
+      setHydrated(true);
+    }
+  }, [showToast]);
+
   useEffect(() => {
     try {
-      const savedOrders = localStorage.getItem(STORAGE_KEYS.orders);
-      const savedServices = localStorage.getItem(STORAGE_KEYS.services);
-      const savedExpenses = localStorage.getItem(STORAGE_KEYS.expenses);
-      const savedSettings = localStorage.getItem(STORAGE_KEYS.settings);
       const savedTheme = localStorage.getItem(STORAGE_KEYS.theme);
       const dismissed = localStorage.getItem(STORAGE_KEYS.bannerDismissed);
 
@@ -156,27 +194,13 @@ export function PosAppShell() {
         setActiveNav(urlMenu as NavSection);
       }
 
-      if (savedOrders) setOrders(JSON.parse(savedOrders) as Order[]);
-      if (savedServices) setServices(JSON.parse(savedServices) as ServiceItem[]);
-      if (savedExpenses) setExpenses(JSON.parse(savedExpenses) as ExpenseItem[]);
-      if (savedSettings) {
-        const parsed = JSON.parse(savedSettings) as ShopSettings;
-        if (parsed.shopName === "SolBersih") {
-          parsed.shopName = "SOSA";
-        }
-        setSettings(parsed);
-      }
       if (dismissed === "true") setBannerVisible(false);
 
       const darkActive = savedTheme !== "light";
       setIsDark(darkActive);
       document.documentElement.classList.toggle("dark", darkActive);
     } catch {
-      setStorageError(
-        "Penyimpanan browser tidak tersedia. Perubahan hanya berlaku selama tab ini terbuka."
-      );
-    } finally {
-      setHydrated(true);
+      // Ignore storage failures.
     }
   }, []);
 
@@ -186,6 +210,11 @@ export function PosAppShell() {
       .then((data: { authenticated?: boolean; profile?: UserProfile | null }) => {
         if (data.authenticated && data.profile) {
           setCurrentUser(data.profile);
+          setSettings((prev) => ({
+            ...prev,
+            cashierName: data.profile?.fullName ?? prev.cashierName,
+            cashierRole: data.profile?.role.toUpperCase() ?? prev.cashierRole,
+          }));
           const urlMenu = new URLSearchParams(window.location.search).get(
             "menu"
           ) as NavSection | null;
@@ -200,12 +229,38 @@ export function PosAppShell() {
             setActiveNav("dashboard");
             window.history.replaceState(null, "", "/");
           }
+          void syncFromCloud(false);
+        } else {
+          // Non-authenticated fallback: keep local sample preview usable.
+          try {
+            const savedOrders = localStorage.getItem(STORAGE_KEYS.orders);
+            const savedServices = localStorage.getItem(STORAGE_KEYS.services);
+            const savedExpenses = localStorage.getItem(STORAGE_KEYS.expenses);
+            const savedSettings = localStorage.getItem(STORAGE_KEYS.settings);
+            setOrders(savedOrders ? (JSON.parse(savedOrders) as Order[]) : INITIAL_ORDERS);
+            if (savedServices) setServices(JSON.parse(savedServices) as ServiceItem[]);
+            setExpenses(
+              savedExpenses ? (JSON.parse(savedExpenses) as ExpenseItem[]) : INITIAL_EXPENSES
+            );
+            if (savedSettings) {
+              const parsed = JSON.parse(savedSettings) as ShopSettings;
+              if (parsed.shopName === "SolBersih") parsed.shopName = "SOSA";
+              setSettings(parsed);
+            }
+          } catch {
+            setOrders(INITIAL_ORDERS);
+            setExpenses(INITIAL_EXPENSES);
+          } finally {
+            setHydrated(true);
+          }
         }
       })
       .catch(() => {
-        // Keep preview mode active if auth endpoint is unreachable.
+        setOrders(INITIAL_ORDERS);
+        setExpenses(INITIAL_EXPENSES);
+        setHydrated(true);
       });
-  }, []);
+  }, [syncFromCloud]);
 
   const handleSignOut = async () => {
     const supabase = createSupabaseBrowserClient();
@@ -252,7 +307,7 @@ export function PosAppShell() {
   const canDeleteOrder = !currentUser || currentUser.role === "owner";
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || cloudSynced || currentUser) return;
     try {
       localStorage.setItem(STORAGE_KEYS.orders, JSON.stringify(orders));
       localStorage.setItem(STORAGE_KEYS.services, JSON.stringify(services));
@@ -261,7 +316,7 @@ export function PosAppShell() {
     } catch {
       setStorageError("Gagal menyimpan perubahan ke penyimpanan lokal browser.");
     }
-  }, [hydrated, orders, services, expenses, settings]);
+  }, [hydrated, cloudSynced, currentUser, orders, services, expenses, settings]);
 
   useEffect(() => {
     if (!drawerOpen && !notifOpen) return;
@@ -304,26 +359,48 @@ export function PosAppShell() {
     setOrders((prev) => [order, ...prev]);
     setReceiptOrderId(order.id);
     handleNavigate("orders");
-    showToast(`Order ${order.invoiceNo} berhasil disimpan.`);
-    fetch("/api/orders", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(order),
-    }).catch(() => {
-      // Client state remains source of truth during preview.
-    });
+    if (cloudSynced) {
+      dbCreateOrder(order, currentUser?.id)
+        .then(() => showToast(`Order ${order.invoiceNo} tersimpan di server.`))
+        .catch((err) => {
+          showToast(
+            err instanceof Error ? err.message : "Gagal menyimpan order ke server."
+          );
+          void syncFromCloud(false);
+        });
+    } else {
+      showToast(`Order ${order.invoiceNo} berhasil disimpan.`);
+    }
   };
 
   const handleUpdateOrder = (orderId: string, patch: Partial<Order>) => {
     setOrders((prev) =>
       prev.map((order) => (order.id === orderId ? { ...order, ...patch } : order))
     );
-    showToast("Perubahan order disimpan.");
+    if (cloudSynced) {
+      dbUpdateOrder(orderId, patch)
+        .then(() => showToast("Perubahan order tersimpan di server."))
+        .catch((err) => {
+          showToast(err instanceof Error ? err.message : "Gagal update order.");
+          void syncFromCloud(false);
+        });
+    } else {
+      showToast("Perubahan order disimpan.");
+    }
   };
 
   const handleDeleteOrder = (orderId: string) => {
     setOrders((prev) => prev.filter((order) => order.id !== orderId));
-    showToast("Order dihapus.");
+    if (cloudSynced) {
+      dbDeleteOrder(orderId)
+        .then(() => showToast("Order dihapus dari server."))
+        .catch((err) => {
+          showToast(err instanceof Error ? err.message : "Gagal menghapus order.");
+          void syncFromCloud(false);
+        });
+    } else {
+      showToast("Order dihapus.");
+    }
   };
 
   const handleAdvanceStatus = (order: Order) => {
@@ -542,7 +619,23 @@ export function PosAppShell() {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
-            <div className="relative">
+            {cloudSynced && (
+            <button
+              type="button"
+              onClick={() => void syncFromCloud(true)}
+              disabled={syncing}
+              aria-label="Sinkronkan data dari server"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-[var(--text-primary)] hover:bg-[var(--surface-hover)] disabled:opacity-50"
+            >
+              <ArrowClockwise
+                size={20}
+                className={syncing ? "animate-spin" : ""}
+                aria-hidden="true"
+              />
+            </button>
+          )}
+
+          <div className="relative">
               <button
                 type="button"
                 onClick={() => setNotifOpen((prev) => !prev)}
@@ -687,7 +780,7 @@ export function PosAppShell() {
             />
           </div>
 
-          {bannerVisible && (
+          {bannerVisible && !cloudSynced && (
             <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs text-blue-900 dark:border-blue-900/70 dark:bg-blue-950/50 dark:text-blue-200">
               <p>
                 Data awal adalah <strong>data contoh</strong> untuk simulasi preview.
@@ -778,24 +871,58 @@ export function PosAppShell() {
               services={services}
               onAddService={(service) => {
                 setServices((prev) => [...prev, service]);
-                showToast(`Layanan "${service.name}" ditambahkan.`);
+                if (cloudSynced) {
+                  dbUpsertService(service)
+                    .then(() => showToast(`Layanan "${service.name}" tersimpan.`))
+                    .catch((err) => {
+                      showToast(err instanceof Error ? err.message : "Gagal tambah layanan.");
+                      void syncFromCloud(false);
+                    });
+                } else {
+                  showToast(`Layanan "${service.name}" ditambahkan.`);
+                }
               }}
               onUpdateService={(updated) => {
                 setServices((prev) =>
                   prev.map((srv) => (srv.id === updated.id ? updated : srv))
                 );
-                showToast(`Layanan "${updated.name}" diperbarui.`);
+                if (cloudSynced) {
+                  dbUpsertService(updated)
+                    .then(() => showToast(`Layanan "${updated.name}" diperbarui.`))
+                    .catch((err) => {
+                      showToast(err instanceof Error ? err.message : "Gagal update layanan.");
+                      void syncFromCloud(false);
+                    });
+                } else {
+                  showToast(`Layanan "${updated.name}" diperbarui.`);
+                }
               }}
-              onToggleService={(id) =>
+              onToggleService={(id) => {
+                const target = services.find((srv) => srv.id === id);
+                if (!target) return;
+                const toggled = { ...target, active: !target.active };
                 setServices((prev) =>
-                  prev.map((srv) =>
-                    srv.id === id ? { ...srv, active: !srv.active } : srv
-                  )
-                )
-              }
+                  prev.map((srv) => (srv.id === id ? toggled : srv))
+                );
+                if (cloudSynced) {
+                  dbUpsertService(toggled).catch((err) => {
+                    showToast(err instanceof Error ? err.message : "Gagal update status.");
+                    void syncFromCloud(false);
+                  });
+                }
+              }}
               onDeleteService={(id) => {
                 setServices((prev) => prev.filter((srv) => srv.id !== id));
-                showToast("Layanan dihapus.");
+                if (cloudSynced) {
+                  dbDeleteService(id)
+                    .then(() => showToast("Layanan dihapus dari server."))
+                    .catch((err) => {
+                      showToast(err instanceof Error ? err.message : "Gagal hapus layanan.");
+                      void syncFromCloud(false);
+                    });
+                } else {
+                  showToast("Layanan dihapus.");
+                }
               }}
             />
           ) : activeNav === "customers" ? (
@@ -804,12 +931,17 @@ export function PosAppShell() {
               searchQuery={searchQuery}
               canDelete={canDeleteOrder}
               onUpdateCustomer={(oldKey, next) => {
+                const affectedIds = orders
+                  .filter(
+                    (order) =>
+                      `${order.customerName
+                        .trim()
+                        .toLowerCase()}|${order.customerPhone.trim()}` === oldKey
+                  )
+                  .map((order) => order.id);
                 setOrders((prev) =>
                   prev.map((order) => {
-                    const key = `${order.customerName
-                      .trim()
-                      .toLowerCase()}|${order.customerPhone.trim()}`;
-                    if (key !== oldKey) return order;
+                    if (!affectedIds.includes(order.id)) return order;
                     return {
                       ...order,
                       customerName: next.name,
@@ -817,19 +949,42 @@ export function PosAppShell() {
                     };
                   })
                 );
-                showToast(`Data pelanggan "${next.name}" diperbarui.`);
+                if (cloudSynced) {
+                  dbUpdateCustomerOrders(affectedIds, next)
+                    .then(() => showToast(`Data pelanggan "${next.name}" diperbarui.`))
+                    .catch((err) => {
+                      showToast(err instanceof Error ? err.message : "Gagal update pelanggan.");
+                      void syncFromCloud(false);
+                    });
+                } else {
+                  showToast(`Data pelanggan "${next.name}" diperbarui.`);
+                }
               }}
               onDeleteCustomer={(customerKey) => {
-                setOrders((prev) =>
-                  prev.filter(
+                const affectedIds = orders
+                  .filter(
                     (order) =>
                       `${order.customerName
                         .trim()
-                        .toLowerCase()}|${order.customerPhone.trim()}` !==
+                        .toLowerCase()}|${order.customerPhone.trim()}` ===
                       customerKey
                   )
+                  .map((order) => order.id);
+                setOrders((prev) =>
+                  prev.filter((order) => !affectedIds.includes(order.id))
                 );
-                showToast("Data pelanggan dan riwayat order terkait dihapus.");
+                if (cloudSynced) {
+                  dbDeleteCustomerOrders(affectedIds)
+                    .then(() =>
+                      showToast("Data pelanggan dan riwayat order terkait dihapus.")
+                    )
+                    .catch((err) => {
+                      showToast(err instanceof Error ? err.message : "Gagal hapus pelanggan.");
+                      void syncFromCloud(false);
+                    });
+                } else {
+                  showToast("Data pelanggan dan riwayat order terkait dihapus.");
+                }
               }}
             />
           ) : activeNav === "expenses" ? (
@@ -837,11 +992,29 @@ export function PosAppShell() {
               expenses={expenses}
               onAddExpense={(item) => {
                 setExpenses((prev) => [item, ...prev]);
-                showToast("Pengeluaran dicatat.");
+                if (cloudSynced) {
+                  dbAddExpense(item, currentUser?.id)
+                    .then(() => showToast("Pengeluaran tersimpan di server."))
+                    .catch((err) => {
+                      showToast(err instanceof Error ? err.message : "Gagal simpan pengeluaran.");
+                      void syncFromCloud(false);
+                    });
+                } else {
+                  showToast("Pengeluaran dicatat.");
+                }
               }}
               onDeleteExpense={(id) => {
                 setExpenses((prev) => prev.filter((item) => item.id !== id));
-                showToast("Pengeluaran dihapus.");
+                if (cloudSynced) {
+                  dbDeleteExpense(id)
+                    .then(() => showToast("Pengeluaran dihapus dari server."))
+                    .catch((err) => {
+                      showToast(err instanceof Error ? err.message : "Gagal hapus pengeluaran.");
+                      void syncFromCloud(false);
+                    });
+                } else {
+                  showToast("Pengeluaran dihapus.");
+                }
               }}
             />
           ) : activeNav === "reports" ? (
@@ -856,9 +1029,27 @@ export function PosAppShell() {
               settings={settings}
               onSave={(next) => {
                 setSettings(next);
-                showToast("Pengaturan toko disimpan.");
+                if (cloudSynced) {
+                  dbSaveSettings(next)
+                    .then(() =>
+                      showToast("Pengaturan toko tersinkron ke semua perangkat.")
+                    )
+                    .catch((err) => {
+                      showToast(
+                        err instanceof Error
+                          ? err.message
+                          : "Gagal menyimpan pengaturan ke server."
+                      );
+                    });
+                } else {
+                  showToast("Pengaturan toko disimpan.");
+                }
               }}
               onResetDemo={() => {
+                if (cloudSynced) {
+                  showToast("Mode database aktif: ubah data langsung dari menu terkait.");
+                  return;
+                }
                 setOrders(INITIAL_ORDERS);
                 setServices(INITIAL_SERVICES);
                 setExpenses(INITIAL_EXPENSES);
@@ -868,7 +1059,18 @@ export function PosAppShell() {
               onClearAll={() => {
                 setOrders([]);
                 setExpenses([]);
-                showToast("Semua order & pengeluaran dikosongkan.");
+                if (cloudSynced) {
+                  dbClearOrdersAndExpenses()
+                    .then(() =>
+                      showToast("Semua order & pengeluaran dikosongkan di server.")
+                    )
+                    .catch((err) => {
+                      showToast(err instanceof Error ? err.message : "Gagal mengosongkan data.");
+                      void syncFromCloud(false);
+                    });
+                } else {
+                  showToast("Semua order & pengeluaran dikosongkan.");
+                }
               }}
             />
           )}
