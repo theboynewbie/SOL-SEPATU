@@ -532,16 +532,26 @@ class SupabaseRepository(context: Context) {
 
     suspend fun updateCustomerOrders(orderIds: List<String>, name: String, phone: String): Result<Unit> =
         withContext(Dispatchers.IO) {
+            if (orderIds.isEmpty()) return@withContext Result.success(Unit)
             try {
-                for (id in orderIds) {
-                    val patch = buildJsonObject {
-                        put("customer_name", name)
-                        put("customer_phone", phone)
-                        put("updated_at", Formatters.nowIso())
+                val idList = orderIds.joinToString(",")
+                val patch = buildJsonObject {
+                    put("customer_name", name)
+                    put("customer_phone", phone)
+                    put("updated_at", Formatters.nowIso())
+                }.toString()
+                val req = authBuilder("$baseUrl/rest/v1/orders?id=in.($idList)")
+                    .header("Prefer", "return=minimal")
+                    .patch(patch.toRequestBody(jsonMedia))
+                    .build()
+                http.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        return@withContext Result.failure(
+                            Exception(extractError(resp.body?.string().orEmpty(), "Gagal update pelanggan."))
+                        )
                     }
-                    updateOrder(id, patch).getOrThrow()
+                    Result.success(Unit)
                 }
-                Result.success(Unit)
             } catch (e: Exception) {
                 Result.failure(e)
             }
@@ -549,11 +559,20 @@ class SupabaseRepository(context: Context) {
 
     suspend fun deleteCustomerOrders(orderIds: List<String>): Result<Unit> =
         withContext(Dispatchers.IO) {
+            if (orderIds.isEmpty()) return@withContext Result.success(Unit)
             try {
-                for (id in orderIds) {
-                    deleteOrder(id).getOrThrow()
+                val idList = orderIds.joinToString(",")
+                val req = authBuilder("$baseUrl/rest/v1/orders?id=in.($idList)")
+                    .delete()
+                    .build()
+                http.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        return@withContext Result.failure(
+                            Exception(extractError(resp.body?.string().orEmpty(), "Gagal hapus pelanggan."))
+                        )
+                    }
+                    Result.success(Unit)
                 }
-                Result.success(Unit)
             } catch (e: Exception) {
                 Result.failure(e)
             }

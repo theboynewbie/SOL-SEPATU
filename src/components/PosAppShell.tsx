@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
   ArrowClockwise,
@@ -60,16 +61,54 @@ import {
 } from "@/lib/types";
 import { OrderDetailModal } from "./ui/OrderDetailModal";
 import { ReceiptModal } from "./ui/ReceiptModal";
-import { CustomersView } from "./views/CustomersView";
-import { DashboardView } from "./views/DashboardView";
-import { ExpensesView } from "./views/ExpensesView";
-import { OrdersView } from "./views/OrdersView";
-import { PickupView } from "./views/PickupView";
-import { PosView } from "./views/PosView";
-import { ReportsView } from "./views/ReportsView";
-import { ServicesView } from "./views/ServicesView";
-import { SettingsView } from "./views/SettingsView";
-import { UsersView } from "./views/UsersView";
+
+const ViewLoadingFallback = () => (
+  <div className="space-y-4" aria-busy="true" aria-label="Memuat halaman">
+    <div className="h-8 w-48 rounded-lg bg-[var(--surface)] opacity-70" />
+    <div className="h-64 rounded-lg bg-[var(--surface)] opacity-70" />
+  </div>
+);
+
+const DashboardView = dynamic(
+  () => import("./views/DashboardView").then((m) => m.DashboardView),
+  { loading: ViewLoadingFallback }
+);
+const PosView = dynamic(
+  () => import("./views/PosView").then((m) => m.PosView),
+  { loading: ViewLoadingFallback }
+);
+const OrdersView = dynamic(
+  () => import("./views/OrdersView").then((m) => m.OrdersView),
+  { loading: ViewLoadingFallback }
+);
+const PickupView = dynamic(
+  () => import("./views/PickupView").then((m) => m.PickupView),
+  { loading: ViewLoadingFallback }
+);
+const ServicesView = dynamic(
+  () => import("./views/ServicesView").then((m) => m.ServicesView),
+  { loading: ViewLoadingFallback }
+);
+const CustomersView = dynamic(
+  () => import("./views/CustomersView").then((m) => m.CustomersView),
+  { loading: ViewLoadingFallback }
+);
+const ExpensesView = dynamic(
+  () => import("./views/ExpensesView").then((m) => m.ExpensesView),
+  { loading: ViewLoadingFallback }
+);
+const ReportsView = dynamic(
+  () => import("./views/ReportsView").then((m) => m.ReportsView),
+  { loading: ViewLoadingFallback }
+);
+const SettingsView = dynamic(
+  () => import("./views/SettingsView").then((m) => m.SettingsView),
+  { loading: ViewLoadingFallback }
+);
+const UsersView = dynamic(
+  () => import("./views/UsersView").then((m) => m.UsersView),
+  { loading: ViewLoadingFallback }
+);
 
 const VALID_NAV_SECTIONS: NavSection[] = [
   "dashboard",
@@ -89,6 +128,7 @@ const STORAGE_KEYS = {
   services: "solbersih-services-v1",
   expenses: "solbersih-expenses-v1",
   settings: "solbersih-settings-v1",
+  cloudCache: "sosa-cloud-cache-v1",
   theme: "solbersih-theme",
   bannerDismissed: "solbersih-banner-dismissed",
 };
@@ -127,9 +167,14 @@ const NAV_GROUPS: { title: string; items: NavItemConfig[] }[] = [
   },
 ];
 
-export function PosAppShell() {
+interface PosAppShellProps {
+  initialUser?: UserProfile | null;
+}
+
+export function PosAppShell({ initialUser = null }: PosAppShellProps) {
   const router = useRouter();
-  const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+  const [currentUser, setCurrentUser] = useState<UserProfile | null>(initialUser);
+  const lastSyncRef = useRef<number>(0);
   const [cloudSynced, setCloudSynced] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [hydrated, setHydrated] = useState(false);
@@ -171,6 +216,20 @@ export function PosAppShell() {
         setSettings((prev) => ({ ...prev, ...snap.settings }));
       }
       setCloudSynced(true);
+      lastSyncRef.current = Date.now();
+      try {
+        localStorage.setItem(
+          STORAGE_KEYS.cloudCache,
+          JSON.stringify({
+            orders: snap.orders,
+            services: snap.services,
+            expenses: snap.expenses,
+            settings: snap.settings,
+          })
+        );
+      } catch {
+        // Ignore cache write quota errors (e.g. large inline photos).
+      }
       if (showFeedback) showToast("Data tersinkron dengan server.");
     } catch (err) {
       setStorageError(
@@ -205,33 +264,66 @@ export function PosAppShell() {
   }, []);
 
   useEffect(() => {
+    const applyUserAndSync = (profile: UserProfile) => {
+      setCurrentUser(profile);
+      setSettings((prev) => ({
+        ...prev,
+        cashierName: profile.fullName,
+        cashierRole: profile.role.toUpperCase(),
+      }));
+      const urlMenu = new URLSearchParams(window.location.search).get(
+        "menu"
+      ) as NavSection | null;
+      if (profile.role === "teknisi") {
+        setActiveNav("orders");
+        window.history.replaceState(null, "", "/?menu=orders");
+      } else if (
+        profile.role === "kasir" &&
+        urlMenu &&
+        !["dashboard", "pos", "orders", "pickup", "customers"].includes(urlMenu)
+      ) {
+        setActiveNav("dashboard");
+        window.history.replaceState(null, "", "/");
+      }
+
+      // Paint cached cloud data instantly while fetching fresh data in background.
+      try {
+        const cachedRaw = localStorage.getItem(STORAGE_KEYS.cloudCache);
+        if (cachedRaw) {
+          const cached = JSON.parse(cachedRaw) as {
+            orders?: Order[];
+            services?: ServiceItem[];
+            expenses?: ExpenseItem[];
+            settings?: Partial<ShopSettings> | null;
+          };
+          if (Array.isArray(cached.orders)) setOrders(cached.orders);
+          if (Array.isArray(cached.services) && cached.services.length > 0) {
+            setServices(cached.services);
+          }
+          if (Array.isArray(cached.expenses)) setExpenses(cached.expenses);
+          if (cached.settings) {
+            setSettings((prev) => ({ ...prev, ...cached.settings }));
+          }
+          setCloudSynced(true);
+          setHydrated(true);
+        }
+      } catch {
+        // Proceed with fresh cloud fetch.
+      }
+      void syncFromCloud(false);
+    };
+
+    if (initialUser) {
+      applyUserAndSync(initialUser);
+      return;
+    }
+
     fetch("/api/auth/me")
       .then((res) => res.json())
       .then((data: { authenticated?: boolean; profile?: UserProfile | null }) => {
         if (data.authenticated && data.profile) {
-          setCurrentUser(data.profile);
-          setSettings((prev) => ({
-            ...prev,
-            cashierName: data.profile?.fullName ?? prev.cashierName,
-            cashierRole: data.profile?.role.toUpperCase() ?? prev.cashierRole,
-          }));
-          const urlMenu = new URLSearchParams(window.location.search).get(
-            "menu"
-          ) as NavSection | null;
-          if (data.profile.role === "teknisi") {
-            setActiveNav("orders");
-            window.history.replaceState(null, "", "/?menu=orders");
-          } else if (
-            data.profile.role === "kasir" &&
-            urlMenu &&
-            !["dashboard", "pos", "orders", "pickup", "customers"].includes(urlMenu)
-          ) {
-            setActiveNav("dashboard");
-            window.history.replaceState(null, "", "/");
-          }
-          void syncFromCloud(false);
+          applyUserAndSync(data.profile);
         } else {
-          // Non-authenticated fallback: keep local sample preview usable.
           try {
             const savedOrders = localStorage.getItem(STORAGE_KEYS.orders);
             const savedServices = localStorage.getItem(STORAGE_KEYS.services);
@@ -260,7 +352,19 @@ export function PosAppShell() {
         setExpenses(INITIAL_EXPENSES);
         setHydrated(true);
       });
-  }, [syncFromCloud]);
+  }, [initialUser, syncFromCloud]);
+
+  useEffect(() => {
+    if (!cloudSynced) return;
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - lastSyncRef.current > 30_000) {
+        void syncFromCloud(false);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [cloudSynced, syncFromCloud]);
 
   const handleSignOut = async () => {
     const supabase = createSupabaseBrowserClient();

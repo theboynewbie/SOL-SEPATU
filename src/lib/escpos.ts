@@ -173,6 +173,8 @@ class EscPosBuilder {
  * Convert an app logo image (e.g. /sosa-logo.png) into an ESC/POS GS v 0
  * 1-bit monochrome raster command for 58mm/80mm thermal printers.
  */
+const logoRasterCache = new Map<string, Uint8Array>();
+
 export async function loadLogoRasterEscPos(
   imageUrl = "/sosa-logo.png",
   paperWidth: PrinterPaperWidth = "58mm"
@@ -180,6 +182,10 @@ export async function loadLogoRasterEscPos(
   if (typeof window === "undefined" || typeof document === "undefined") {
     return null;
   }
+
+  const cacheKey = `${imageUrl}|${paperWidth}`;
+  const cached = logoRasterCache.get(cacheKey);
+  if (cached) return cached;
 
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -243,6 +249,7 @@ export async function loadLogoRasterEscPos(
     result[7] = yH;
     result.set(rasterData, 8);
     result[result.length - 1] = LF;
+    logoRasterCache.set(cacheKey, result);
     return result;
   } catch {
     return null;

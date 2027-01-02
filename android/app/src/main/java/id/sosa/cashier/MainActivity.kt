@@ -90,6 +90,8 @@ import id.sosa.cashier.ui.screens.ServicesScreen
 import id.sosa.cashier.ui.screens.SettingsScreen
 import id.sosa.cashier.ui.screens.UsersScreen
 import id.sosa.cashier.ui.theme.SosaTheme
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -164,13 +166,21 @@ fun SosaCashierRoot(repo: SupabaseRepository) {
 
     fun syncAllData() {
         scope.launch {
-            repo.fetchOrders().onSuccess { orders = it }
-            repo.fetchServices().onSuccess { services = it }
-            repo.fetchExpenses().onSuccess { expenses = it }
-            repo.fetchSettings().onSuccess { settings = it }
-            if (currentUser?.role == "owner") {
-                repo.fetchAllProfiles().onSuccess { usersList = it }
-                repo.fetchActivityLogs().onSuccess { activityLogs = it }
+            coroutineScope {
+                val ordersDef = async { repo.fetchOrders() }
+                val servicesDef = async { repo.fetchServices() }
+                val expensesDef = async { repo.fetchExpenses() }
+                val settingsDef = async { repo.fetchSettings() }
+                val isOwner = currentUser?.role == "owner"
+                val usersDef = if (isOwner) async { repo.fetchAllProfiles() } else null
+                val logsDef = if (isOwner) async { repo.fetchActivityLogs() } else null
+
+                ordersDef.await().onSuccess { orders = it }
+                servicesDef.await().onSuccess { services = it }
+                expensesDef.await().onSuccess { expenses = it }
+                settingsDef.await().onSuccess { settings = it }
+                usersDef?.await()?.onSuccess { usersList = it }
+                logsDef?.await()?.onSuccess { activityLogs = it }
             }
         }
     }

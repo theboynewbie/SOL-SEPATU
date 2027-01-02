@@ -94,8 +94,11 @@ export async function fetchCloudSnapshot(): Promise<CloudSnapshot> {
   const [ordersRes, servicesRes, expensesRes, settingsRes] = await Promise.all([
     supabase
       .from("orders")
-      .select("*, order_items(*)")
-      .order("created_at", { ascending: false }),
+      .select(
+        "id, invoice_no, customer_name, customer_phone, created_at, due_date, completed_at, status, payment_status, payment_method, total_amount, paid_amount, discount, is_express, notes, order_items(id, order_id, brand, color, size, material, condition_note, service_id, service_name, add_on_ids, add_on_names, price, photo_before_url, photo_after_url)"
+      )
+      .order("created_at", { ascending: false })
+      .limit(250),
     supabase
       .from("services")
       .select("id, name, category, price, duration_hours, description, active")
@@ -237,15 +240,17 @@ export async function dbUpdateOrder(
   if (error) throw new Error(error.message);
 
   if (patch.items && patch.items.length > 0) {
-    for (const item of patch.items) {
-      await supabase
-        .from("order_items")
-        .update({
-          photo_before_url: item.photoBefore ?? null,
-          photo_after_url: item.photoAfter ?? null,
-        })
-        .eq("id", item.id);
-    }
+    await Promise.all(
+      patch.items.map((item) =>
+        supabase
+          .from("order_items")
+          .update({
+            photo_before_url: item.photoBefore ?? null,
+            photo_after_url: item.photoAfter ?? null,
+          })
+          .eq("id", item.id)
+      )
+    );
   }
 }
 

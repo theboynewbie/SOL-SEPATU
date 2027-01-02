@@ -28,6 +28,7 @@ object EscPosPrinter {
     private const val ESC: Int = 0x1B
     private const val GS: Int = 0x1D
     private const val LF: Int = 0x0A
+    private val logoRasterCache = mutableMapOf<String, ByteArray>()
 
     @SuppressLint("MissingPermission")
     fun getPairedDevices(context: Context): List<PairedPrinter> {
@@ -113,6 +114,7 @@ object EscPosPrinter {
     }
 
     private fun buildLogoRaster(context: Context, paperWidth: String): ByteArray? {
+        logoRasterCache[paperWidth]?.let { return it }
         return try {
             val raw = BitmapFactory.decodeResource(context.resources, R.drawable.sosa_logo)
                 ?: return null
@@ -152,7 +154,9 @@ object EscPosPrinter {
             resized.recycle()
             scaled.recycle()
             raw.recycle()
-            out.toByteArray()
+            val bytes = out.toByteArray()
+            logoRasterCache[paperWidth] = bytes
+            bytes
         } catch (_: Exception) {
             null
         }
