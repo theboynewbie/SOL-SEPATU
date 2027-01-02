@@ -1242,17 +1242,6 @@ export function PosAppShell({ initialUser = null }: PosAppShellProps) {
             />
           )}
         </main>
-
-        <footer className="hidden items-center justify-end border-t border-[var(--line-subtle)] px-8 py-4 text-xs text-[var(--text-muted)] lg:flex">
-          <a
-            href="/api/health"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-medium text-blue-600 hover:underline dark:text-blue-400"
-          >
-            Cek API Endpoint (/api/health)
-          </a>
-        </footer>
       </div>
 
       {/* Compact mobile bottom nav for 4 primary cashier destinations */}
