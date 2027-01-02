@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import {
   Eye,
   EyeSlash,
@@ -20,7 +19,6 @@ interface LoginFormProps {
 }
 
 export function LoginForm({ supabaseUrl, supabaseKey }: LoginFormProps) {
-  const router = useRouter();
   const [isDark, setIsDark] = useState(true);
   const [mode, setMode] = useState<"login" | "register">("login");
   const [fullName, setFullName] = useState("");
@@ -78,13 +76,16 @@ export function LoginForm({ supabaseUrl, supabaseKey }: LoginFormProps) {
         });
         if (signInError) {
           setError(signInError.message);
+          setBusy(false);
           return;
         }
-        router.push("/");
-        router.refresh();
+        // Single hard navigation guarantees fresh auth cookies without double RSC refresh.
+        window.location.replace("/");
+        return;
       } else {
         if (!fullName.trim()) {
           setError("Nama lengkap wajib diisi.");
+          setBusy(false);
           return;
         }
         const { data, error: signUpError } = await supabase.auth.signUp({
@@ -96,18 +97,21 @@ export function LoginForm({ supabaseUrl, supabaseKey }: LoginFormProps) {
         });
         if (signUpError) {
           setError(signUpError.message);
+          setBusy(false);
           return;
         }
         if (data.session) {
-          router.push("/");
-          router.refresh();
+          window.location.replace("/");
+          return;
         } else {
           setInfo(
             "Akun berhasil dibuat. Cek email kamu untuk verifikasi sebelum masuk."
           );
+          setBusy(false);
         }
       }
-    } finally {
+    } catch {
+      setError("Gagal terhubung ke server.");
       setBusy(false);
     }
   };
